@@ -1,0 +1,47 @@
+name: ChatLens OCR independent live paired web corpus v2
+on:
+  push:
+    branches: [chatlens-web-corpus-v2]
+    paths: ['ChatLensOCR/benchmarks/web_corpus_v2.py','.github/workflows/chatlens-web-corpus-v2.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  capture:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore first corpus for strict document exclusion
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 46024993918 --repo $env:GITHUB_REPOSITORY --name ChatLensOCR-WebCorpus-v1-live-frozen --dir prior
+          if ($LASTEXITCODE -ne 0) { throw 'Prior corpus failed' }
+          python -m pip install playwright==1.51.0
+          if ($LASTEXITCODE -ne 0) { throw 'Playwright failed' }
+          python -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Chromium failed' }
+          python ChatLensOCR/benchmarks/web_corpus_v1.py selftest
+          if ($LASTEXITCODE -ne 0) { throw 'Original capture test failed' }
+      - name: Capture fifteen independent document pairs without OCR or tuning
+        run: |
+          python ChatLensOCR/benchmarks/web_corpus_v2.py prior/manifest.json corpus-v2
+          if ($LASTEXITCODE -ne 0) { throw 'Independent capture incomplete' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChatLensOCR-WebCorpus-v2-independent-pairs
+          path: corpus-v2/
+          if-no-files-found: warn
+          retention-days: 90
