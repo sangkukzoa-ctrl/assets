@@ -613,8 +613,10 @@ def generic(img,language,precise):
     # Only the ordinary fallback in precise mode is eligible. Specialized
     # panels, recovered captions and other existing paths retain priority.
     if precise and reread == original:
-        from web_paragraph_v051 import rescue
+        from web_paragraph_v051 import rescue,rescue_dark
         paragraph=rescue(img,language,items)
+        if paragraph is None:
+            paragraph=rescue_dark(img,language,items)
         if paragraph is not None:
             text,source_boxes,provenance=paragraph
             return "범용",text,[],[provenance],source_boxes

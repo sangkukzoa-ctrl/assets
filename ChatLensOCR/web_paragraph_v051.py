@@ -72,3 +72,24 @@ def rescue(image,language,items,reader=None):
             return text,source,{'type':'paragraph_pixel_rescue','human_verified':False,'needs_review':True,'confidence':float(conf)/100,'box':(0,0,image.width,image.height)}
     except (TypeError,ValueError,KeyError,OverflowError,RuntimeError):pass
     return None
+
+
+def dark_paragraph_image(image):
+    """Strict near-black document gate; inversion preserves pixel coordinates."""
+    w,h=image.size
+    if not (320<=w<=2400 and 16<=h<=300 and w>=3*h):return None
+    a=np.asarray(image.convert('RGB'))
+    if (a.max(2)<=20).mean()<.72:return None
+    inverted=ImageOps.invert(image.convert('RGB'))
+    return inverted if paragraph_ink(inverted) is not None else None
+
+
+def rescue_dark(image,language,items,reader=None):
+    """Use the same bright-paragraph rescue on verified inverted documents."""
+    if language!='한국어':return None
+    inverted=dark_paragraph_image(image)
+    if inverted is None:return None
+    result=rescue(inverted,language,items,reader=reader)
+    if result is None:return None
+    text,boxes,meta=result
+    return text,boxes,dict(meta,type='paragraph_dark_pixel_rescue')
