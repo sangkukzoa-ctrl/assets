@@ -10,7 +10,7 @@ concurrency:
   group: chatlens-daily-dev
   cancel-in-progress: true
 permissions:
-  contents: write
+  contents: read
   id-token: write
   attestations: write
   artifact-metadata: write
@@ -374,7 +374,7 @@ jobs:
           } else {
             "Authenticode: UNSIGNED, awaiting trusted certificate and SignPath Foundation approval." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
           }
-          "QA-gated daily build from chatlens-development. Public beta assets refresh only after checks pass; blog URL stays fixed." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          "QA-only legacy build from chatlens-development. Never changes public beta; publication requires the separate verified release workflow." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
       - uses: actions/upload-artifact@v4
         if: success()
         with:
@@ -400,102 +400,3 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Prepare stable single-page beta distribution
-        if: success()
-        run: |
-          $exe = "dist/ChatLensOCR_v0.4.25.exe"
-          $zip = "dist/ChatLensOCR_v0.4.25_Windows_x64.zip"
-          Copy-Item $exe "dist/ChatLensOCR.exe" -Force
-          Copy-Item $zip "dist/ChatLensOCR-Windows-x64.zip" -Force
-          $shaExe=(Get-FileHash "dist/ChatLensOCR.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
-          $shaZip=(Get-FileHash "dist/ChatLensOCR-Windows-x64.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
-          @(
-            "$shaExe  ChatLensOCR.exe"
-            "$shaZip  ChatLensOCR-Windows-x64.zip"
-          ) | Set-Content "dist/SHA256SUMS-LATEST.txt" -Encoding ascii
-          $head=(git rev-parse HEAD).Trim()
-          $stamp=(Get-Date).ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'")
-          @"
-          # ChatLens OCR — 무료 공개 테스트판 (Beta)
-
-          **최신 개발 빌드: v0.4.25 | $stamp | 개발자: 2bornot**
-
-          **개발 중이며 문자 인식 정확도는 아직 불안정합니다.** 복잡한 화면의 글자 오인식과 일부 문장 누락이 발생할 수 있습니다. 정확도와 안정성을 계속 개선하고 있습니다. 중요한 내용은 원본 이미지와 대조해 주세요.
-
-          ## 고정 다운로드
-          - **ChatLensOCR.exe**: Windows x64 단독 실행파일 (Python 설치 불필요)
-          - **ChatLensOCR-Windows-x64.zip**: 실행파일, 라이선스 및 안내문이 포함된 ZIP
-          - **SHA256SUMS-LATEST.txt**: EXE·ZIP 무결성 검증
-          - **ChatLensOCR_SOURCE.zip**: 정확히 이번 빌드에 사용한 개발 소스
-
-          ## 기능
-          이미지 열기·스크린샷 붙여넣기, 자동/범용/쇼핑몰/카카오톡/파판14/파일 탐색기 판독, 한국어·영어·일본어, 일괄 OCR, 선택영역, 직업 아이콘 자동 인식·로컬 고신뢰 자동 학습, 카카오톡 스티커 인식, TXT·JSON 내보내기, 디버그 로그.
-
-          ## 이번 검증
-          - 1~8차 기존 회귀 검사 + 실제 화면 뷰어/FFXIV 채팅 혼입 방지 검사
-          - v0.4.9: Tesseract TXT/TSV 단일 실행 최적화 및 기존 OCR 결과 일치 검사
-          - v0.4.10: 파판14 채팅의 이미지 픽셀 기반 다중 판독·문자 의미 보존, 정답 텍스트 대조 및 임의 추론 방지 검사
-          - v0.4.11: 166장 실사용 화면 분석에 따른 비FF14 편집기·분홍색 지원 대화·자막·아이템 창 오분류 억제 (원본 비공개)
-          - v0.4.11: 실제 FF14 스코어보드 및 일반 채팅을 보존하는 합성 회귀 2회
-          - v0.4.12: 166장 기존 OCR 출력 전체 독립 재판독·비공개 픽셀 대조 기반으로 삽입형 전장 결과창 검출, 8/9열 동적 분할, 사라진 흰색 영상 자막 보조 판독, 신규 합성 회귀 추가 (전체 문장 CER 미측정)
-          - v0.4.13: 기존 공란 9장 원본 픽셀 검토, Tesseract 3전처리 교차 판독으로 원문이 비어 있던 영상의 흰색 자막을 보수적으로 구제, 오독 불일치 시 무출력, 별도 회귀 검증 추가 (166장 전체 CER 미측정)
-          - v0.4.14: 166장 OCR 교차 비교의 환각 사례(영문 UI·아이콘 격자) 확인, 158·159번 유형의 잘못된 문자 생성 경로 차단, FF14 문법기반 자동수정 제거 및 한 글자 완전 합의만 허용, 자막 한 글자 불일치 시 보류, 합성 환각 반례 회귀 추가 (OCR의 합의는 인간 정답 아님)
-          - v0.4.15: 166장 픽셀 전수 구조검사에서 상품 상세/하단 보조 사진(#99)을 단일 상품으로 구분하고 보관함(#158·#159) 제목만 판독, 합성 반례·23개 기존 기능 계약검증 추가, 원본 사용자 자료는 GitHub 비공개 유지
-          - v0.4.16: 166장 정답 라벨 재확인 후 픽셀 경로 유형 166/166, 전장 스코어보드 7/7, 구형 실제 카카오톡 5/5 분류 유지. 파란 게임 화면 카카오 오분류 차단, 다열 문서·전투 로그에서 긴 OCR 후보 선호 제거, 반례 테스트 추가 (문자 전체 CER과는 별개)
-          - v0.4.17: 이전 공란 9장 실제 원본 3회+조건부 추가 판독, 4건 자막의 사람 판독 원문과 구두점·띄어쓰기까지 완전 일치, 나머지 5건은 불명확하면 무출력. 소스에서는 픽셀 후보 완전 일치만 허용, 실제 사용자 사진은 비공개 유지
-          - v0.4.18: 픽셀로 검증된 단일 상품 상세페이지의 OCR 공란 발생 시 보조사진을 가상의 여러 상품으로 분할하는 우회 경로 차단. 합성 실패 반례 추가 (166장 인간 전수 CER는 별도 검증 중)
-          - v0.4.19: 밝은 웹 표의 반복 행과 열을 픽셀로 분리해 읽고, 사각형 링크 아이콘과 실제 텍스트를 구분. 파란 버튼의 흰 글자는 원본 픽셀을 반전해 판독하며 의미에 따른 단어 보정은 하지 않음. 공개 합성 회귀 추가, 개인 주문내역 원본 비공개
-          - v0.4.20: 여러 줄의 노란 외곽선 자막이 OCR 공란인 경우 원문 추측 없이 미인식 검수 표시 추가. 새 이미지 전환 때 이전 단건 OCR 결과가 남지 않도록 보호. 원본 166장 비공개 유지
-          - v0.4.21: 공개 테스트판과 동일한 오프라인 Windows EXE에서 사용자 로컬 검증 이미지 폴더를 직접 판독하는 비공개 JSONL 전수 감사, 중단 재개 및 인간 정답 CER/무문자 환각률 측정 도구 추가. 개인 자료는 공개 저장소·Actions에 포함하지 않음
-          - v0.4.22: 확대된 짧은 범용 텍스트의 원본 1행 레이아웃을 인식 엔진에 보존(PSM7), 기존 FF14·다중 행 유지. 비공개 실제 이미지 QA에 화면 유형별 CER·빈 화면 환각·최악 오독 재검수 목록·중복 인간 GT 검증 추가 (166장 실제 Windows CER는 별도 측정)
-          - v0.4.23: 비동기 OCR 완료 시 활성 이미지 검증(단건/ROI/일괄), 밝은 회색 픽셀 UI의 버튼·라벨 별도 OCR, 구조 미확인 화면 기존 경로 유지. 새로운 합성 회귀 2종 추가. 개인 166장 원본·인간 GT는 공개 저장소·Actions·릴리스에 포함하지 않음
-          - v0.4.24: 실제 픽셀 UI 레이블의 한 줄 PSM7 판독 우선 및 오른쪽 글자 잘림 방지. 기존 버튼 OCR·지원하지 않는 UI fallback 유지, 인식 문구 임의 사전 치환 금지. 공개 합성 회귀 검증 추가. 개인 166장 원본·인간 GT는 공개 저장소 및 GitHub CI/릴리스 미포함
-          - v0.4.25: OCR 문자 및 좌표 유실 방지, TSV 복구 읽기 순서, ROI 캐시와 판독 후보 합의, 경계 기호 판별, 잘못된 좌표 및 개별 후보 오류 격리 개선. 신규 합성 회귀 67개와 기존 기능 검사를 통과한 경우에만 공개 갱신. 실제 전체 프로그램의 166장 CER 개선 여부는 별도 비공개 검증 대상입니다.
-          - Windows 오프라인 EXE 자체실행 및 ZIP SHA256 검증 통과
-          - 프로그램 소스: $head
-          - 이전 버전은 Releases의 개별 버전 태그에 보존
-          - 현재 **Windows 공인 코드서명 미적용**: 알 수 없는 게시자/SmartScreen 경고가 표시될 수 있음
-
-          **네이버 블로그 단일 게시글에서는 이 페이지 하나만 연결합니다.**
-          "@ | Set-Content "dist/BETA_RELEASE_NOTES.md" -Encoding utf8
-          git archive --format=zip --output="dist/ChatLensOCR_SOURCE.zip" HEAD ChatLensOCR
-          if ($LASTEXITCODE -ne 0) { throw "Source archive creation failed" }
-          Get-Content "dist/SHA256SUMS-LATEST.txt"
-          if ($shaExe -ne (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()) {
-            throw "Stable EXE does not match verified v0.4.25 binary"
-          }
-          if ($shaZip -ne (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()) {
-            throw "Stable ZIP does not match verified v0.4.25 archive"
-          }
-      - name: Publish one permanent GitHub beta download page
-        if: success()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $tag="chatlens-beta"
-          $name="ChatLens OCR — 무료 공개 테스트판 (개발 중)"
-          $repo=$env:GITHUB_REPOSITORY
-          $head=(git rev-parse HEAD).Trim()
-          $files=@("dist/ChatLensOCR.exe",
-                   "dist/ChatLensOCR-Windows-x64.zip",
-                   "dist/SHA256SUMS-LATEST.txt",
-                   "dist/BETA_RELEASE_NOTES.md",
-                   "dist/ChatLensOCR_SOURCE.zip")
-          gh release view $tag --repo $repo 2>$null | Out-Null
-          $exists=($LASTEXITCODE -eq 0)
-          if ($exists) {
-            gh release upload $tag $files --clobber --repo $repo
-            if ($LASTEXITCODE -ne 0) {throw "Stable asset upload failed"}
-            gh api --method PATCH "repos/$repo/git/refs/tags/$tag" -f sha="$head" -F force=true | Out-Null
-            if ($LASTEXITCODE -ne 0) {throw "Moving beta source tag failed"}
-            gh release edit $tag --repo $repo --title $name --notes-file "dist/BETA_RELEASE_NOTES.md" --prerelease
-            if ($LASTEXITCODE -ne 0) {throw "Beta notes update failed"}
-          } else {
-            gh release create $tag $files --repo $repo --target $head --title $name --notes-file "dist/BETA_RELEASE_NOTES.md" --prerelease
-            if ($LASTEXITCODE -ne 0) {throw "Beta release creation failed"}
-          }
-          gh release view $tag --repo $repo --json url,isPrerelease,assets
-          if ($LASTEXITCODE -ne 0) {throw "Public beta verification failed"}
-          "## Fixed blog distribution URLs" >> $env:GITHUB_STEP_SUMMARY
-          "https://github.com/$repo/releases/tag/chatlens-beta" >> $env:GITHUB_STEP_SUMMARY
-          "https://github.com/$repo/releases/download/chatlens-beta/ChatLensOCR-Windows-x64.zip" >> $env:GITHUB_STEP_SUMMARY
