@@ -20,6 +20,9 @@ def main(prior,out):
     assert old['complete'] and len(old['records'])==30
     excluded={key(x['source_url']) for x in old['records']}
     oldtext={norm(x['text']) for x in old['records']}
+    oldrevs={x['revision'] for x in old['records'] if x['revision']}
+    oldtitles={norm(x['title']) for x in old['records']}
+    seen_revs=set();seen_titles=set()
     (out/'images').mkdir(parents=True,exist_ok=False)
     rng=random.Random(SEED);titles=list(dict.fromkeys(TITLES+EXTRA));rng.shuffle(titles)
     records=[];failures=[];seen=set()
@@ -57,8 +60,13 @@ def main(prior,out):
                 if el.inner_text()!=entry['text']:raise ValueError('text changed')
                 snap(page,entry,paths[1])
                 if sha(paths[0])==sha(paths[1]):raise ValueError('identical screenshots')
-                text=norm(entry['text']);records.append({'source_url':page.url.split('#')[0],'source_key':canonical,'title':page.locator('#firstHeading').inner_text(timeout=10000),'revision':page.evaluate("() => window.mw?.config?.get('wgRevisionId') || null"),'captured_utc':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),'viewport':[width,900],'browser_version':b.version,'raw_inner_text':entry['text'],'text':text,'text_sha256':hashlib.sha256(entry['text'].encode()).hexdigest(),'dom_index':entry['i'],'light':{'filename':paths[0].name,'sha256':sha(paths[0]),'style':'original'},'dark':{'filename':paths[1].name,'sha256':sha(paths[1]),'style':'CSS re-render','background':bg,'text_color':'#ededed'},'license':'Korean law text, public-domain notice; source attribution retained'})
-                seen.add(canonical);oldtext.add(text);print('Captured independent pair',len(records),records[-1]['title'],bg,flush=True)
+                # The URL may have changed after navigation or screenshots. Check final identity.
+                final_url=page.url.split('#')[0];canonical=key(final_url)
+                title_final=page.locator('#firstHeading').inner_text(timeout=10000)
+                rev=page.evaluate("() => window.mw?.config?.get('wgRevisionId') || null")
+                if (urlsplit(final_url).hostname!='ko.wikisource.org' or not rev or canonical in excluded or canonical in seen or rev in oldrevs or rev in seen_revs or norm(title_final) in oldtitles or norm(title_final) in seen_titles):raise ValueError('final document identity overlaps prior corpus')
+                text=norm(entry['text']);records.append({'source_url':final_url,'source_key':canonical,'title':title_final,'revision':rev,'captured_utc':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),'viewport':[width,900],'browser_version':b.version,'raw_inner_text':entry['text'],'text':text,'text_sha256':hashlib.sha256(entry['text'].encode()).hexdigest(),'dom_index':entry['i'],'light':{'filename':paths[0].name,'sha256':sha(paths[0]),'style':'original'},'dark':{'filename':paths[1].name,'sha256':sha(paths[1]),'style':'CSS re-render','background':bg,'text_color':'#ededed'},'license':'Korean law text, public-domain notice; source attribution retained'})
+                seen.add(canonical);seen_revs.add(rev);seen_titles.add(norm(title_final));oldtext.add(text);print('Captured independent pair',len(records),records[-1]['title'],bg,flush=True)
             except Exception as e:
                 for f in paths:f.unlink(missing_ok=True)
                 failures.append({'url':url,'reason':str(e)[:400]});print('Skip',title,str(e)[:120],flush=True)

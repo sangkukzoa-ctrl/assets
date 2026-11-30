@@ -1,8 +1,5 @@
 name: ChatLens OCR independent live paired web corpus v2
 on:
-  push:
-    branches: [chatlens-web-corpus-v2]
-    paths: ['ChatLensOCR/benchmarks/web_corpus_v2.py','.github/workflows/chatlens-web-corpus-v2.yml']
   workflow_dispatch:
 permissions:
   contents: read
