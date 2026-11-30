@@ -27,6 +27,7 @@ jobs:
     env:
       REPOSITORY: sangkukzoa-ctrl/assets
       BETA_TAG: chatlens-beta
+      APPROVED_TAG: chatlens-v0.5.0 # Update explicitly only after a new verified release.
     steps:
       - name: Verify published release metadata anonymously
         shell: bash
@@ -44,6 +45,22 @@ jobs:
           done
           jq -e '.assets | any(.[]; .name == "ChatLensOCR.exe" and .size > 25000000)' release.json
           jq -e '.assets | any(.[]; .name == "ChatLensOCR-Windows-x64.zip" and .size > 25000000)' release.json
+
+      - name: Reject a fixed beta that differs from the approved version
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="https://api.github.com/repos/${REPOSITORY}"
+          curl --fail --location --silent --show-error --retry 3 --max-time 40 "$root/releases/tags/$APPROVED_TAG" -o approved.json
+          jq -e '(.draft == false) and (.prerelease == true) and (.assets | length == 5)' approved.json
+          jq -S '[.assets[] | {name,size,digest}] | sort_by(.name)' approved.json > approved-assets.json
+          jq -S '[.assets[] | {name,size,digest}] | sort_by(.name)' release.json > fixed-assets.json
+          diff -u approved-assets.json fixed-assets.json
+          for tag in "$BETA_TAG" "$APPROVED_TAG"; do
+            curl --fail --location --silent --show-error --retry 3 --max-time 40 "$root/git/ref/tags/$tag" | jq -er '.object.sha' > "$tag.ref"
+          done
+          diff -u "$APPROVED_TAG.ref" "$BETA_TAG.ref"
+          echo "Fixed beta matches approved release: $APPROVED_TAG"
 
       - name: Download public checksums and source ZIP, compare asset hashes
         shell: bash
