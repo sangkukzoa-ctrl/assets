@@ -1,0 +1,20 @@
+name: Image Order - Chat LLM handoff export
+on:
+  push:
+    branches: ['image-order/handoff-20261130']
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: python3 image-order-handoff/export_handoff.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ImageOrder_ChatLLM_HANDOFF
+          path: ImageOrder_ChatLLM_HANDOFF.zip
+          if-no-files-found: error
+          retention-days: 30

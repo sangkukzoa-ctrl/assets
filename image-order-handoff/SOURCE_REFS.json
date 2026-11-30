@@ -1,0 +1,12 @@
+{
+  "repo": "sangkukzoa-ctrl/assets",
+  "refs": {
+    "dev-v2": "1c816634b0b20b690fdff89b134ef70b38454448",
+    "rc-v0.5.5": "f553bb8ef552d49a7b0e1e6e73e5cefc08f49548",
+    "native-entry-qa": "47ea7d015ec8ad6eb7735de11b722bd96bfc11f9",
+    "direct-picker-qa": "a83a44479b9d0ab9c5e12ec64b2e2f11e6759662",
+    "system-order-qa": "8d60c8a75e8f3035c59df09ec462db2416dd3822",
+    "host-integration-qa": "e6a354ef673384201fceb92cad553158f49dead1",
+    "signing-tools": "41188976bca619fc419acd13a94def18a8876208"
+  }
+}

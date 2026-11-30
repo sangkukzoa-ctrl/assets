@@ -1,0 +1,46 @@
+{
+  "project": "Image Order",
+  "handoff_date": "2026-11-30",
+  "status": "INCOMPLETE_P0_BLOCKED",
+  "active_task": "P0_FIRST_PHOTO_PICKER_RESEARCH_WITHOUT_DEVICE_CONNECTION",
+  "next_action": "Restore exact dev baseline, verify build, investigate supported first picker paths without requiring device connection; document feasibility and remaining blockers.",
+  "source_repository": "sangkukzoa-ctrl/assets",
+  "source_path": "image-order-studio",
+  "branches": {
+    "image-order/dev-v2": "1c816634b0b20b690fdff89b134ef70b38454448",
+    "image-order/rc-v0.5.5": "f553bb8ef552d49a7b0e1e6e73e5cefc08f49548",
+    "image-order/native-entry-qa": "47ea7d015ec8ad6eb7735de11b722bd96bfc11f9",
+    "image-order/direct-picker-qa": "a83a44479b9d0ab9c5e12ec64b2e2f11e6759662",
+    "image-order/system-order-qa": "8d60c8a75e8f3035c59df09ec462db2416dd3822",
+    "image-order/host-integration-qa": "e6a354ef673384201fceb92cad553158f49dead1",
+    "image-order/signing-tools": "41188976bca619fc419acd13a94def18a8876208"
+  },
+  "baseline": {
+    "versionName": "0.5.5",
+    "versionCode": 11,
+    "public_version": "0.5.4",
+    "public_versionCode": 10,
+    "package": "com.twobornot.imageorder",
+    "minSdk": 26,
+    "targetSdk": 35,
+    "compileSdk": 36,
+    "java": 17,
+    "gradle": "8.11.1"
+  },
+  "release": {
+    "public_url": "https://github.com/sangkukzoa-ctrl/assets/releases/tag/image-order-beta",
+    "apk_url": "https://github.com/sangkukzoa-ctrl/assets/releases/download/image-order-beta/ImageOrderStudio.apk",
+    "rc_sha256": "4356a664f52fd8a52b38bb8bc3a9f55a2d3b2fda6a017106cad5ea2817cc2d57",
+    "signer_sha256": "9E:7A:1A:9B:F4:D2:E8:E7:BA:C6:3C:33:15:E0:A8:4A:AE:66:E8:2A:B3:92:19:8F:0E:85:4C:F4:72:03:70:C0",
+    "signing_material_included": false,
+    "published_rc": false
+  },
+  "user_device": {
+    "first_picker_integration": "FAILED_USER_REPORT",
+    "actual_intent": "UNKNOWN",
+    "adb_connection_available": false,
+    "diagnostic": "Windows self-test PASS, actual device not run"
+  },
+  "agent": false,
+  "release_approval_required": true
+}
