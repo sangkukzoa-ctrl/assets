@@ -1,0 +1,88 @@
+name: Restore approved ChatLens OCR v0.5.0 fixed beta assets
+on:
+  push:
+    branches: [chatlens-beta-restore-v050]
+    paths: ['.github/workflows/chatlens-beta-restore-v050.yml']
+permissions:
+  contents: write
+concurrency:
+  group: chatlens-public-release
+  cancel-in-progress: false
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: sangkukzoa-ctrl/assets
+    steps:
+      - name: Download and verify exact approved release and current rollback snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir approved rollback
+          gh api "repos/$GH_REPO/releases/tags/chatlens-v0.5.0" > approved.json
+          gh api "repos/$GH_REPO/releases/tags/chatlens-beta" > rollback.json
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/chatlens-v0.5.0" --jq '.object.sha')" = f6ce564192478b9f65bc24174f49b0aa32644e15
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/chatlens-beta" --jq '.object.sha')" = a80f791c8a0f8ef68b0b91cf2a84834c7839e387
+          gh release download chatlens-v0.5.0 -D approved
+          gh release download chatlens-beta -D rollback
+          cat > approved.sha <<'EOF'
+          4194ec8034a813cf4eb7e1837fe7cc22cab429feacf223e4134879f8db13e693  ChatLensOCR.exe
+          f10d81c1a7063609254de75cd094f92d5c178a6b8683629d8c63081b991a1997  ChatLensOCR-Windows-x64.zip
+          826d81017101babd7178833cebb2b8349ac9508ed268023ed40a7514c49d2acd  ChatLensOCR_SOURCE.zip
+          f98255b82c1619284bd47f6dcc49873f613672b523410c074f538b931832e679  BETA_RELEASE_NOTES.md
+          285825c3838c188bb6f25cead2d00a864765d5f6407bd2eb909c8355fb3b218d  SHA256SUMS-LATEST.txt
+          EOF
+          cat > rollback.sha <<'EOF'
+          697a4cf7a5f1d007038eb9a8bc211c1dc7eeb5e061a9b8650d9a08bffcb44e0e  ChatLensOCR.exe
+          6b833918ee8cea8870705a2b217a1558bb1ccae962ff2540f15bdfa75cf45515  ChatLensOCR-Windows-x64.zip
+          afc74d9e81e675872c0481823ef70303992456835ffabd2ce5f2f4d698e6b922  ChatLensOCR_SOURCE.zip
+          e88403c246539f1e6e2efaf6cf573d6f6e0d86066bd3c7461a502b4d5dfe62fa  BETA_RELEASE_NOTES.md
+          42d207472541da5b8b48e8ec120f842f0c0b63f21a82aab90eeba09d0bbdf269  SHA256SUMS-LATEST.txt
+          EOF
+          verify() {
+            local dir="$1" meta="$2" sums="$3"
+            test "$(find "$dir" -maxdepth 1 -type f | wc -l)" -eq 5
+            (cd "$dir"; sha256sum -c "../$sums")
+            test "$(jq '.assets | length' "$meta")" -eq 5
+            while read -r hash name; do
+              test "$(jq -er --arg n "$name" '.assets[]|select(.name==$n)|.digest' "$meta")" = "sha256:$hash"
+            done < "$sums"
+          }
+          verify approved approved.json approved.sha
+          verify rollback rollback.json rollback.sha
+          test "$(unzip -p approved/ChatLensOCR-Windows-x64.zip ChatLensOCR_v0.5.0.exe | sha256sum | cut -d' ' -f1)" = 4194ec8034a813cf4eb7e1837fe7cc22cab429feacf223e4134879f8db13e693
+          jq -r '.body' rollback.json > rollback-notes.md
+          jq -r '.body' approved.json > approved-notes.md
+      - name: Archive exact rollback assets before changing fixed page
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=chatlens-v0.4.25-rollback-20261130
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" rollback/* --target a80f791c8a0f8ef68b0b91cf2a84834c7839e387 --title 'ChatLens OCR v0.4.25 legacy nightly snapshot (2026-11-30)' --notes-file rollback-notes.md --prerelease
+          fi
+          gh api "repos/$GH_REPO/releases/tags/$tag" > archive.json
+          test "$(jq '.assets|length' archive.json)" -eq 5
+          while read -r hash name; do
+            test "$(jq -er --arg n "$name" '.assets[]|select(.name==$n)|.digest' archive.json)" = "sha256:$hash"
+          done < rollback.sha
+      - name: Restore approved bytes to fixed beta page
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/releases/tags/chatlens-beta" > current.json
+          test "$(jq -r '.id' current.json)" = "$(jq -r '.id' rollback.json)"
+          test "$(jq -c '[.assets[]|{name,digest}]|sort_by(.name)' current.json)" = "$(jq -c '[.assets[]|{name,digest}]|sort_by(.name)' rollback.json)"
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/chatlens-beta" --jq '.object.sha')" = a80f791c8a0f8ef68b0b91cf2a84834c7839e387
+          gh release upload chatlens-beta approved/* --clobber
+          gh api --method PATCH "repos/$GH_REPO/git/refs/tags/chatlens-beta" -f sha=f6ce564192478b9f65bc24174f49b0aa32644e15 -F force=true >/dev/null
+          gh release edit chatlens-beta --title 'ChatLens OCR — 무료 공개 테스트판 (개발 중)' --notes-file approved-notes.md --prerelease --target f6ce564192478b9f65bc24174f49b0aa32644e15
+          gh api "repos/$GH_REPO/releases/tags/chatlens-beta" > restored.json
+          test "$(jq '.assets|length' restored.json)" -eq 5
+          while read -r hash name; do
+            test "$(jq -er --arg n "$name" '.assets[]|select(.name==$n)|.digest' restored.json)" = "sha256:$hash"
+          done < approved.sha
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/chatlens-beta" --jq '.object.sha')" = f6ce564192478b9f65bc24174f49b0aa32644e15
+          echo 'Fixed beta restored to exact previously approved v0.5.0. Legacy nightly rollback archived.'
