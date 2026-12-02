@@ -11,3 +11,24 @@
 #advanced{border-top:1px solid #314363;margin-top:18px;padding:15px 0}#advanced summary{color:#c8d9f5;cursor:pointer;line-height:1.5;font-weight:600;margin-bottom:16px}
 #advanced button#repair{width:100%;margin-top:5px}
 #stats>.sourceStats{padding:6px 0}.statGuide{font-size:11px}
+
+
+/* v1.5.14: conversation-grouped search results (R2 engine) */
+.searchOpts{display:flex;align-items:center;gap:10px;padding:0 19px 10px;color:#8fa2c0;font-size:12px;flex-wrap:wrap}
+.searchOpts select{background:#1b2739;color:#d1def9;border:1px solid #314766;border-radius:7px;padding:6px 8px;font-size:12px}
+.searchOpts label{display:flex;align-items:center;gap:5px;cursor:pointer;user-select:none}
+.searchOpts .hint{margin-left:auto;color:#6f82a0;font-size:11px}
+.queryNote{margin:0 19px 10px;padding:7px 10px;border:1px solid #6a4a2c;border-radius:7px;background:#2a1f14;color:#f0c48a;font-size:12px}
+.group{border:1px solid #2a3a55;border-radius:12px;margin:10px 4px;background:#111a28;overflow:hidden}
+.group:hover{border-color:#3d5party}
+.groupHead{padding:12px 14px;cursor:pointer;border-bottom:1px solid #22304a;background:#16202f}
+.groupHead:hover{background:#1b2839}
+.groupTitle{color:#e8f0ff;font-weight:700;font-size:14px;display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+.groupTitle .badge{flex:0 0 auto;font-size:10px;font-weight:600;color:#0d1626;background:#8fb4ff;border-radius:5px;padding:1px 6px}
+.groupMeta{color:#8296b5;font-size:11px;margin-top:5px}
+.groupRows{padding:2px 8px 4px}
+.group .hit{margin:6px 0;background:#131d2c}
+.group .hit .heading{font-weight:600;font-size:12px;color:#9db4d8}
+.group .hit .excerpt{margin-top:5px}
+.moreRows{display:block;width:calc(100% - 16px);margin:2px 8px 10px;padding:7px;font-size:12px;background:#182438;border-color:#2f4463;color:#a9c0e4}
+.showAllTurns{display:block;width:100%;margin:12px 0;padding:9px;font-size:12px;background:#1b2a42;border-color:#3a5478;color:#b9cdea}

@@ -87,9 +87,265 @@ function geminiImport(data,filename=''){
 }
 function parseImport(data,filename=''){
  const gemini=geminiImport(data,filename);if(gemini.length)return gemini;let files=[];if(Array.isArray(data)){for(const x of data){let c=x?.mapping?chatgpt(x):x?.chat_messages?claude(x):x?.deploymentConversationId?chatllm(x):null;if(c&&c.messages.length)files.push(c)}}else if(typeof data==='object'&&data){let arr=data.conversations||data.chats||data.items||data.data;if(Array.isArray(arr))files=parseImport(arr,filename);else{const c=data.mapping?chatgpt(data):data.chat_messages?claude(data):data.deploymentConversationId?chatllm(data):null;if(c?.messages.length)files.push(c)}}return files}
-function snippet(str,q,around=115){let norm=clean(str),at=norm.indexOf(clean(q));if(at<0)return str.slice(0,around*2);return (at>around?'…':'')+str.slice(Math.max(0,at-around),Math.min(str.length,at+q.length+around))+(at+q.length+around<str.length?'…':'')}
-function find(records,query,filters={},limit=300){const q=clean(query.trim());if(!q)return [];let out=[];for(const r of records){if(filters.provider&&r.provider!==filters.provider)continue;const title=clean(r.title),titleAt=title.indexOf(q);if(titleAt>=0)out.push({key:r.key,provider:r.provider,title:r.title,projectName:r.projectName||'',index:-1,role:'제목',snippet:r.title,url:r.url});
- for(const m of r.messages||[]){if(filters.role&&filters.role!=='all'&&m.role!==filters.role)continue;let t=clean(m.text),at=t.indexOf(q);if(at<0)continue;out.push({key:r.key,provider:r.provider,title:r.title,projectName:r.projectName||'',index:m.index,role:m.role,snippet:snippet(m.text,q),url:r.url,uid:m.uid});if(out.length>=limit)return out}}
- return out}
-G.SimanCore={PROVIDERS,clean,providerFromUrl,sourceUrl,textFrom,record,msg,chatgpt,claude,chatllm,htmlMessages,parseImport,geminiImport,find,pickArray};
+/* ===== Search engine R2: grouped, ranked and tolerant matching =====
+   The v1.5.13 baseline matched one literal substring per message and returned
+   flat, unranked rows. R2 keeps the same stored data and adds: conversation
+   grouping, relevance ranking, multi-term AND/OR, quoted phrases, -exclusion,
+   * wildcards, /regex/, whitespace-insensitive and Korean initial-consonant
+   matching, plus optional one-edit fuzzy matching. */
+const HANGUL_FIRST=['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+const JAMO_ONLY=/^[\u3131-\u318E]+$/;
+const SEARCH_DEFAULTS={mode:'and',ignoreSpace:true,fuzzy:false,initial:false,regex:false,limit:400,perConversation:5,around:90};
+const PROBE_CACHE=new WeakMap();
+
+function normOf(raw){return String(raw??'').normalize('NFKC').toLocaleLowerCase()}
+function initialsOf(text){let out='';for(let i=0;i<text.length;i++){const c=text.charCodeAt(i);out+=(c>=0xAC00&&c<=0xD7A3)?HANGUL_FIRST[Math.floor((c-0xAC00)/588)]:text[i]}return out}
+function makeProbe(raw){return {raw:String(raw??''),norm:null,compact:null,initial:null,initialCompact:null,map:null,mapIgnore:null,rawMap:null}}
+function probeFor(key,raw){
+ const s=String(raw??'');
+ if(key&&typeof key==='object'){
+  const e=PROBE_CACHE.get(key);
+  if(e&&e.raw===s)return e;
+  const n=makeProbe(s);PROBE_CACHE.set(key,n);return n;
+ }
+ return makeProbe(s);
+}
+function ensureNorm(p){if(p.norm==null)p.norm=normOf(p.raw);return p.norm}
+function ensureCompact(p,ignoreSpace){
+ const n=ensureNorm(p);
+ if(!ignoreSpace)return n;
+ if(p.compact==null)p.compact=n.replace(/\s+/g,'');
+ return p.compact;
+}
+function ensureInitial(p,ignoreSpace){
+ const n=ensureNorm(p);
+ if(p.initial==null)p.initial=initialsOf(n);
+ if(!ignoreSpace)return p.initial;
+ if(p.initialCompact==null)p.initialCompact=p.initial.replace(/\s+/g,'');
+ return p.initialCompact;
+}
+function compactMap(p,ignoreSpace){
+ if(p.map&&p.mapIgnore===ignoreSpace)return p.map;
+ const m=new Int32Array(p.norm.length+1);let ci=0;
+ for(let i=0;i<p.norm.length;i++){if(ignoreSpace&&/\s/.test(p.norm[i]))continue;m[ci++]=i}
+ while(ci<m.length){m[ci]=p.norm.length;ci++}
+ p.map=m;p.mapIgnore=ignoreSpace;return m;
+}
+function normToRawMap(p){
+ if(p.rawMap)return p.rawMap;
+ const start=[],end=[];let i=0;
+ for(const ch of p.raw){const n=ch.normalize('NFKC').toLocaleLowerCase();for(let k=0;k<n.length;k++){start.push(i);end.push(i+ch.length)}i+=ch.length}
+ p.rawMap={start,end};return p.rawMap;
+}
+function toRaw(p,a,b,ignoreSpace){
+ const m=compactMap(p,ignoreSpace);
+ const na=m[Math.max(0,Math.min(a,m.length-1))],nb=m[Math.max(0,Math.min(b,m.length-1))];
+ if(p.norm.length===p.raw.length)return [na,nb];
+ const r=normToRawMap(p);
+ const s=r.start[Math.max(0,Math.min(na,r.start.length-1))]??0;
+ const e=r.end[Math.max(0,Math.min(nb-1,r.end.length-1))]??p.raw.length;
+ return [s,Math.max(s,e)];
+}
+function wildcardRegExp(token){
+ const parts=String(token).split('*').map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+ return new RegExp(parts.join('[\\s\\S]*?'),'g');
+}
+function bitapEnds(text,pattern,k){
+ const m=pattern.length;if(!m||m>31)return [];
+ const mask=new Map();
+ for(let i=0;i<m;i++){const ch=pattern[i];mask.set(ch,(mask.get(ch)||0)|(1<<i))}
+ const R=new Array(k+1).fill(-1);const ends=[];
+ for(let i=0;i<text.length;i++){
+  const cm=mask.get(text[i])||0;let prev=R[0];
+  R[0]=((R[0]<<1)|1)&cm;
+  for(let d=1;d<=k;d++){const tmp=R[d];R[d]=(((R[d]<<1)|1)&cm)|prev|(prev<<1)|(tmp<<1);prev=tmp}
+  if(R[k]&(1<<(m-1)))ends.push(i);
+ }
+ return ends;
+}
+function fuzzySpan(text,s,pattern,k){
+ const m=pattern.length,n=Math.min(text.length-s,m+k);
+ let prev=new Array(m+1),cur=new Array(m+1);
+ for(let i=0;i<=m;i++)prev[i]=i;
+ for(let j=1;j<=n;j++){
+  cur[0]=j;
+  for(let i=1;i<=m;i++){
+   const cost=text[s+j-1]===pattern[i-1]?0:1;
+   cur[i]=Math.min(prev[i]+1,cur[i-1]+1,prev[i-1]+cost);
+  }
+  if(cur[m]<=k)return s+j;
+  const t=prev;prev=cur;cur=t;
+ }
+ return -1;
+}
+function matchToken(text,token,opts){
+ const t=token.text;const out=[];if(!t)return out;
+ if(token.regex){
+  let re;try{re=new RegExp(t,'gi')}catch{return out}
+  let m,guard=0;
+  while((m=re.exec(text))&&guard++<300){if(!m[0].length){re.lastIndex++;continue}out.push([m.index,m.index+m[0].length])}
+  return out;
+ }
+ if(t.includes('*')){
+  const re=wildcardRegExp(t);let m,guard=0;
+  while((m=re.exec(text))&&guard++<300){if(!m[0].length){re.lastIndex++;continue}out.push([m.index,m.index+m[0].length])}
+  return out;
+ }
+ if(opts.fuzzy&&t.length>=2&&t.length<=31){
+  const seen=new Set();
+  for(const e of bitapEnds(text,t,1).slice(0,600)){
+   for(const s of [e-t.length+1,e-t.length]){
+    if(s<0||seen.has(s))continue;
+    seen.add(s);
+    if(text[s]!==t[0])continue;
+    const end=fuzzySpan(text,s,t,1);
+    if(end>s)out.push([s,end]);
+    if(out.length>=300)return out;
+   }
+  }
+  return out;
+ }
+ let from=0,at,guard=0;
+ while((at=text.indexOf(t,from))>=0&&guard++<300){out.push([at,at+t.length]);from=at+Math.max(1,t.length)}
+ return out;
+}
+function tokenizeQuery(raw){
+ const out=[];let i=0;
+ while(i<raw.length){
+  if(/\s/.test(raw[i])){i++;continue}
+  let neg=false;
+  if(raw[i]==='-'&&i+1<raw.length&&!/\s/.test(raw[i+1])){neg=true;i++}
+  if(raw[i]==='"'){
+   const j=raw.indexOf('"',i+1);const end=j<0?raw.length:j;
+   out.push({text:raw.slice(i+1,end),neg,quoted:true});i=end+1;continue;
+  }
+  if(raw[i]==='/'){
+   const j=raw.indexOf('/',i+1);
+   if(j>i+1){out.push({text:raw.slice(i+1,j),neg,regex:true});i=j+1;continue}
+  }
+  let j=i;while(j<raw.length&&!/\s/.test(raw[j]))j++;
+  out.push({text:raw.slice(i,j),neg});i=j;
+ }
+ return out;
+}
+function parseQuery(query,opts){
+ const o=opts||SEARCH_DEFAULTS;
+ const raw=String(query??'').trim();const tokens=[],errors=[];
+ if(!raw)return {tokens,errors,raw};
+ for(const t of tokenizeQuery(raw)){
+  if(t.regex){
+   try{new RegExp(t.text,'i');tokens.push({text:t.text,neg:t.neg,regex:true})}
+   catch(e){errors.push('/'+t.text+'/')}
+   continue;
+  }
+  if(!t.quoted&&JAMO_ONLY.test(t.text)){tokens.push({text:t.text,neg:t.neg,initial:true});continue}
+  let text=t.text.normalize('NFKC').toLocaleLowerCase();
+  if(!text)continue;
+  if(o.ignoreSpace)text=text.replace(/\s+/g,'');
+  if(!text)continue;
+  if(!t.quoted&&text.includes('*')){tokens.push({text,neg:t.neg,wildcard:true});continue}
+  tokens.push({text,neg:t.neg,quoted:!!t.quoted});
+ }
+ return {tokens,errors,raw};
+}
+function mergeRanges(list){
+ const sorted=list.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const out=[];
+ for(const r of sorted){const last=out[out.length-1];if(last&&r[0]<=last[1])last[1]=Math.max(last[1],r[1]);else out.push([r[0],r[1]])}
+ return out;
+}
+function matchText(raw,parsed,opts,key){
+ if(!parsed.tokens.length)return null;
+ const p=probeFor(key,raw);
+ const base=ensureCompact(p,opts.ignoreSpace);
+ let ini=null;
+ let score=0,matched=0,positive=0;const all=[];
+ for(const tk of parsed.tokens){
+  if(!tk.neg)positive++;
+  let space=base;
+  if(tk.initial){if(!ini)ini=ensureInitial(p,opts.ignoreSpace);space=ini}
+  const hits=matchToken(space,tk,opts);
+  if(tk.neg){if(hits.length)return null;continue}
+  if(!hits.length){if(opts.mode==='or')continue;return null}
+  matched++;score+=10+Math.min(hits.length,5);
+  for(const h of hits.slice(0,8))all.push(toRaw(p,h[0],h[1],opts.ignoreSpace));
+ }
+ if(!matched)return null;
+ if(opts.mode==='or'&&matched===positive)score+=8;
+ return {score,ranges:mergeRanges(all),matched};
+}
+function makeSnippet(text,ranges,around){
+ const s=String(text??'');
+ if(!ranges||!ranges.length)return {text:s.slice(0,around*2),ranges:[]};
+ const a=ranges[0][0],b=ranges[0][1];
+ const start=Math.max(0,a-around),end=Math.min(s.length,b+around);
+ const prefix=start>0?'…':'',suffix=end<s.length?'…':'';
+ const shift=prefix.length-start;
+ return {text:prefix+s.slice(start,end)+suffix,
+  ranges:ranges.filter(r=>r[1]>start&&r[0]<end).map(r=>[Math.max(r[0],start)+shift,Math.min(r[1],end)+shift])};
+}
+function negHit(raw,negs,opts,key){
+ if(!negs.length)return false;
+ const p=probeFor(key,raw);
+ const base=ensureCompact(p,opts.ignoreSpace);
+ let ini=null;
+ for(const tk of negs){
+  let space=base;
+  if(tk.initial){if(!ini)ini=ensureInitial(p,opts.ignoreSpace);space=ini}
+  if(matchToken(space,tk,opts).length)return true;
+ }
+ return false;
+}
+function search(records,query,filters,options){
+ const opts={...SEARCH_DEFAULTS,...(options||{})};
+ const parsed=parseQuery(query,opts);
+ const empty={groups:[],conversations:0,messageTotal:0,truncated:false,parsed};
+ if(!parsed.tokens.length)return empty;
+ // Exclusion (-term) is a conversation-level filter: one hit anywhere in a
+ // conversation drops the whole conversation, not just that one message.
+ const negs=parsed.tokens.filter(t=>t.neg);
+ const pos=negs.length?{...parsed,tokens:parsed.tokens.filter(t=>!t.neg)}:parsed;
+ if(!pos.tokens.length)return empty;
+ const groups=[];
+ for(const r of records||[]){
+  if(filters&&filters.provider&&r.provider!==filters.provider)continue;
+  if(negs.length){
+   let excluded=negHit(r.title,negs,opts,r);
+   if(!excluded)for(const m of r.messages||[]){if(negHit(m.text,negs,opts,m)){excluded=true;break}}
+   if(excluded)continue;
+  }
+  const titleRes=matchText(r.title,pos,opts,r);
+  const rows=[];
+  for(const m of r.messages||[]){
+   if(filters&&filters.role&&filters.role!=='all'&&m.role!==filters.role)continue;
+   const res=matchText(m.text,pos,opts,m);
+   if(!res)continue;
+   const sn=makeSnippet(m.text,res.ranges,opts.around);
+   rows.push({key:r.key,provider:r.provider,title:r.title,projectName:r.projectName||'',index:m.index,role:m.role,uid:m.uid,score:res.score,snippet:sn.text,snippetRanges:sn.ranges});
+  }
+  if(!titleRes&&!rows.length)continue;
+  rows.sort((a,b)=>b.score-a.score||a.index-b.index);
+  const shown=rows.slice(0,opts.perConversation);
+  const groupScore=(titleRes?60+titleRes.score:0)+rows.reduce((s,x)=>s+Math.min(x.score,40),0)+Math.min(rows.length,10)*3;
+  groups.push({key:r.key,provider:r.provider,title:r.title,projectName:r.projectName||'',url:r.url||'',updated:r.updated||'',complete:!!r.complete,
+   titleMatch:!!titleRes,titleRanges:titleRes?titleRes.ranges:[],messageCount:rows.length,totalMessages:(r.messages||[]).length,
+   score:groupScore,rows:shown,rowsTruncated:rows.length>shown.length});
+ }
+ groups.sort((a,b)=>b.score-a.score||String(b.updated).localeCompare(String(a.updated))||String(a.title).localeCompare(String(b.title)));
+ const messageTotal=groups.reduce((s,g)=>s+g.messageCount,0);
+ return {groups:groups.slice(0,opts.limit),conversations:groups.length,messageTotal,truncated:groups.length>opts.limit,parsed};
+}
+function matchRanges(text,query,options){
+ const opts={...SEARCH_DEFAULTS,...(options||{})};
+ const res=matchText(text,parseQuery(query,opts),opts,null);
+ return res?res.ranges:[];
+}
+function snippet(str,q,around=115){return makeSnippet(str,matchRanges(str,q,{around}),around).text}
+function find(records,query,filters={},limit=300){
+ const res=search(records,query,filters,{limit,perConversation:limit});
+ const out=[];
+ for(const g of res.groups)for(const row of g.rows)out.push({key:row.key,provider:row.provider,title:row.title,projectName:row.projectName,index:row.index,role:row.role,snippet:row.snippet,url:g.url,uid:row.uid});
+ return out.slice(0,limit);
+}
+G.SimanCore={PROVIDERS,clean,providerFromUrl,sourceUrl,textFrom,record,msg,chatgpt,claude,chatllm,htmlMessages,parseImport,geminiImport,find,snippet,pickArray,
+ search,parseQuery,matchRanges,SEARCH_DEFAULTS,normOf,initialsOf};
 })(globalThis);

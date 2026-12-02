@@ -1,13 +1,15 @@
 {
   "schema_version": 1,
-  "as_of": "2026-11-28",
+  "as_of": "2026-12-03",
   "timezone": "Asia/Seoul",
   "project": "심안(心眼) / Siman",
   "publisher": "2bornot",
-  "requested_action": "Complete handoff from ChatGPT Siman 1–3 to ABACUS.AI Chat LLM normal chat; no new product implementation or release authorized",
-  "task_status": "handoff_ready_no_active_development_task",
+  "requested_action": "Approved: improve Siman search so results are grouped per conversation and tolerant of imperfect recall (wildcards/filters). No release publication authorized.",
+  "task_status": "v1514_search_engine_implemented_pending_windows_ci",
   "next_task": null,
-  "approved_active_development_tasks": [],
+  "approved_active_development_tasks": [
+    "SIMAN-V1514-SEARCH-R2"
+  ],
   "normal_chat_only": true,
   "agent_allowed": false,
   "repository": {
@@ -18,7 +20,12 @@
     "historical_root": "siman/",
     "source_tree": "3bfc7f13f88b9060a6e20b6560c2e4bf5b7288ae",
     "main_snapshot": "d1a7af4196eb724d9d3327a534f48cbdd17e255c",
-    "release_ci_commit": "4dc301c40bfc471ac72aef7b1e827ae4f8c23ee9"
+    "release_ci_commit": "4dc301c40bfc471ac72aef7b1e827ae4f8c23ee9",
+    "work_branch": "siman-v1514/2026-12-03",
+    "base_commit": "bb6fdaadc598bf64278376e5cf9ba49c922c7a49",
+    "source_tree_v1514": "eb30ad73f50776bf194d7bd4ede4ed891c7780f0",
+    "siman_tree_v1514": "6ad6caa9c00279e90084224ede26121a770a2b11",
+    "baseline_manifest_v1514": "HANDOFF/BASELINE_MANIFEST_v1514.json"
   },
   "release": {
     "version": "1.5.13",
@@ -61,7 +68,9 @@
       "candidate-only artifact"
     ],
     "bundle_path": "HANDOFF/Siman_ChatLLM_Handoff_20261128.zip",
-    "bundle_checksum_path": "HANDOFF/HANDOFF_BUNDLE_SHA256.txt"
+    "bundle_checksum_path": "HANDOFF/HANDOFF_BUNDLE_SHA256.txt",
+    "source_manifest_v1514": "HANDOFF/BASELINE_MANIFEST_v1514.json",
+    "local_node_suites_v1514": 16
   },
   "last_user_log": {
     "version": "1.5.12",
@@ -100,7 +109,8 @@
     }
   },
   "unresolved": [
-    "Validate actual v1.5.13 installer ACK in user Chrome; preserve extension identity/data; investigate Chrome error card with real exception/stack",
+    "Run Windows CI on siman-v1514/2026-12-03 and collect the run URL and log",
+    "Validate actual v1.5.14 installer ACK in user Chrome; preserve extension identity/data",
     "Explain ChatGPT completion decrease 532 -> 183 without assuming deletion; verify profile/ID/archive continuity, then residual 429 recovery",
     "Confirm Claude 503 retry in user account",
     "Verify Grok actual authenticated account and all providers incremental/complete coverage",
@@ -121,6 +131,49 @@
     "session_3": "siman/HANDOFF_SIMAN_3_2026-11-12.md newest section v1.5.13; README and release notes",
     "raw_private_logs_included": false
   },
-  "release_authorization": "NONE for this handoff; production main untouched; candidate artifacts only",
-  "next_action": "Read handoff, verify source and ChatLLM tool/REST permissions; report readiness. Await specific approved development task."
+  "release_authorization": "NONE for v1.5.14; production main untouched; candidate artifacts only",
+  "next_action": "Commit v1.5.14 work to siman-v1514/2026-12-03, run handoff CI, report run URL and failing step if any.",
+  "development_v1514": {
+    "version": "1.5.14",
+    "installer_revision": 12,
+    "published": false,
+    "scope": [
+      "core.js search engine R2: conversation grouping, relevance ranking, AND/OR, quoted phrases, conversation-level -exclusion, * wildcard, /regex/, whitespace-insensitive, Korean initial consonant, optional fuzzy, truncation report",
+      "search.js/search.html: group cards, highlight ranges, searchMode/optSpace/optFuzzy/queryNote controls",
+      "version bump 1.5.13 -> 1.5.14 across manifest/background/content/page/search and SimanSetup.cs",
+      "new bootstrap siman-update-1514.js/.html",
+      "tools/verify_baseline.py --manifest flag",
+      "HANDOFF/BASELINE_MANIFEST_v1514.json (160 blobs, 88 development files)",
+      "CI: trigger branch added, v1.5.14 strings, 16 suites, E2E fixture siman-v1.5.13"
+    ],
+    "changed_files": [
+      "siman/development/app/background.js",
+      "siman/development/app/content.js",
+      "siman/development/app/core.js",
+      "siman/development/app/manifest.json",
+      "siman/development/app/page.js",
+      "siman/development/app/search.html",
+      "siman/development/app/search.js",
+      "siman/development/app/style.css",
+      "siman/development/installer/SimanSetup.cs"
+    ],
+    "added_files": [
+      "siman/development/app/siman-update-1514.html",
+      "siman/development/app/siman-update-1514.js",
+      "siman/development/tests/v1514_autoapply.test.cjs",
+      "siman/development/tests/v1514_deepseek_web.test.cjs",
+      "siman/development/tests/v1514_grok_web.test.cjs",
+      "siman/development/tests/v1514_search.test.cjs",
+      "siman/development/RELEASE_NOTES_v1.5.14.md",
+      "HANDOFF/BASELINE_MANIFEST_v1514.json"
+    ],
+    "local_verification": {
+      "node": "v24.22.1",
+      "ci_suites": "16/16 PASS",
+      "app_js_syntax": "19/19 PASS",
+      "baseline_manifest": "PASS 161 exact Git blobs (89 development files)",
+      "search_engine_suite": "PASS v1.5.14 search R2: 14 groups of assertions",
+      "windows_ci": "not run yet"
+    }
+  }
 }
