@@ -1,0 +1,83 @@
+name: ChatLens OCR JamoCNN v2 controlled spatial study
+on:
+  push:
+    branches: [chatlens-jamo-cnn-v2-spatial]
+    paths: ['ChatLensOCR/benchmarks/jamo_cnn_v2.py','.github/workflows/chatlens-jamo-cnn-v2-spatial.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  study:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: '1'
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      OMP_DYNAMIC: 'FALSE'
+      MKL_DYNAMIC: 'FALSE'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore exact V1 model and frozen evaluation artifacts
+        run: |
+          gh run download 47101133579 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v1-frozen-test --dir old
+          gh run download 47114838718 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v1-fresh-frozen --dir fresh
+          gh run download 47114838718 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v1-continued-weights --dir v1
+          gh run download 47114838718 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v1-continued-evaluation --dir v1-eval
+          test -f v1-eval/jamo-fresh/paired-report.json
+      - name: Install pinned CPU research environment
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-nanum fonts-unfonts-core fonts-noto-cjk tesseract-ocr tesseract-ocr-kor
+          python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install Pillow==11.3.0 numpy==2.2.6 opencv-python-headless==4.12.0.88 fonttools==4.59.0 onnx==1.17.0 onnxruntime==1.20.1
+      - name: Bounded model smoke and freeze independent rendering stress cohort
+        run: |
+          unset OMP_THREAD_LIMIT
+          python -m py_compile ChatLensOCR/benchmarks/jamo_cnn_v2.py
+          timeout 120s python -u ChatLensOCR/benchmarks/jamo_cnn_v2.py smoke
+          python -u ChatLensOCR/benchmarks/jamo_cnn_v2.py freeze
+          sha256sum spatial-lab/stress/manifest.json > stress.sha
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChatLensOCR-JamoCNN-v2-stress-frozen
+          path: spatial-lab/stress/
+          retention-days: 90
+          if-no-files-found: error
+      - name: Train V2 with exactly V1 training pixels and ten epochs
+        timeout-minutes: 25
+        run: |
+          unset OMP_THREAD_LIMIT
+          timeout 1350s python -u ChatLensOCR/benchmarks/jamo_cnn_v2.py train
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChatLensOCR-JamoCNN-v2-weights
+          path: |
+            spatial-lab/*.json
+            spatial-lab/*.onnx
+            spatial-lab/epoch-*/
+          retention-days: 90
+          if-no-files-found: warn
+      - name: Audit three cohorts and compare V1 and V2 ONNX outputs
+        run: |
+          unset OMP_THREAD_LIMIT
+          python -u ChatLensOCR/benchmarks/jamo_cnn_v2.py evaluate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChatLensOCR-JamoCNN-v2-evaluation
+          path: |
+            spatial-lab/report.json
+            spatial-lab/history.json
+            spatial-lab/provenance.json
+            spatial-lab/training_complete.json
+            stress.sha
+          retention-days: 90
+          if-no-files-found: warn
