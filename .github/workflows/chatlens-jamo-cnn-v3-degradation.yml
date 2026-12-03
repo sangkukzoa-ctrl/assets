@@ -31,7 +31,19 @@ jobs:
           gh run download 47127329036 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v2-stress-frozen --dir stress-v2
           gh run download 47127329036 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v2-weights --dir v2
           gh run download 47127329036 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v2-evaluation --dir v2-eval
+          # upload-artifact preserves paths relative to the common root;
+          # the evaluation archive also includes stress.sha at repo root.
+          find v2-eval -maxdepth 3 -type f -print
+          if [ ! -f v2-eval/report.json ]; then
+            test -f v2-eval/spatial-lab/report.json
+            cp v2-eval/spatial-lab/report.json v2-eval/report.json
+          fi
           test -f v2-eval/report.json
+          test -f v2/jamo_cnn_v2.onnx
+          test -f v2/provenance.json
+          test -f stress-v2/manifest.json
+          echo '4ae84dc2c4cedd092ac0c9f7b31d7d259e245a0e58213f429f9859e6f5adedd9  v2/jamo_cnn_v2.onnx' | sha256sum -c -
+          echo 'c586f58d1952c4f6dff10ea8ed824ca6dc5ae82114ee996ebb52f7e79646406b  stress-v2/manifest.json' | sha256sum -c -
       - name: Install pinned CPU research environment
         run: |
           sudo apt-get update -qq
