@@ -5,7 +5,7 @@
   "project": "심안(心眼) / Siman",
   "publisher": "2bornot",
   "requested_action": "Approved: improve Siman search so results are grouped per conversation and tolerant of imperfect recall (wildcards/filters). No release publication authorized.",
-  "task_status": "v1514_search_engine_implemented_pending_windows_ci",
+  "task_status": "v1514_search_engine_implemented_windows_ci_passed",
   "next_task": null,
   "approved_active_development_tasks": [
     "SIMAN-V1514-SEARCH-R2"
@@ -70,7 +70,19 @@
     "bundle_path": "HANDOFF/Siman_ChatLLM_Handoff_20261128.zip",
     "bundle_checksum_path": "HANDOFF/HANDOFF_BUNDLE_SHA256.txt",
     "source_manifest_v1514": "HANDOFF/BASELINE_MANIFEST_v1514.json",
-    "local_node_suites_v1514": 16
+    "local_node_suites_v1514": 16,
+    "windows_ci_v1514": "success",
+    "windows_ci_run_v1514": "https://github.com/sangkukzoa-ctrl/assets/actions/runs/46935213018",
+    "windows_ci_commit_v1514": "d1ce11f332b71e1f579ad8d3540554c726aa1971",
+    "windows_ci_artifact_v1514": "Siman-Handoff-v1.5.14-Windows-CI",
+    "windows_ci_checks_v1514": [
+      "161 exact Git blobs against BASELINE_MANIFEST_v1514.json",
+      "16 Node regression suites PASS",
+      "JS syntax and manifest 1.5.14",
+      "Windows EXE compile, first install, in-place upgrade, user file preservation, repeated update (37 extension files)",
+      "Chrome for Testing v1.5.13 -> v1.5.14 same-ID background ACK, no ERR_BLOCKED_BY_CLIENT",
+      "candidate-only artifact, no publication"
+    ]
   },
   "last_user_log": {
     "version": "1.5.12",
@@ -109,7 +121,8 @@
     }
   },
   "unresolved": [
-    "Run Windows CI on siman-v1514/2026-12-03 and collect the run URL and log",
+    "User-side real Chrome install of v1.5.14: confirm BROWSER RELOADED ACK, same extension ID, preserved local archive",
+    "Evaluate search R2 quality on real user archives (Korean initial consonant and fuzzy false-positive rate); tune defaults if needed",
     "Validate actual v1.5.14 installer ACK in user Chrome; preserve extension identity/data",
     "Explain ChatGPT completion decrease 532 -> 183 without assuming deletion; verify profile/ID/archive continuity, then residual 429 recovery",
     "Confirm Claude 503 retry in user account",
@@ -132,7 +145,7 @@
     "raw_private_logs_included": false
   },
   "release_authorization": "NONE for v1.5.14; production main untouched; candidate artifacts only",
-  "next_action": "Commit v1.5.14 work to siman-v1514/2026-12-03, run handoff CI, report run URL and failing step if any.",
+  "next_action": "User-side verification: install v1.5.14 on real Chrome, confirm BROWSER RELOADED ACK in setup.log and preserved extension ID/data. Then evaluate search quality on real archives and tune defaults.",
   "development_v1514": {
     "version": "1.5.14",
     "installer_revision": 12,
@@ -173,7 +186,7 @@
       "app_js_syntax": "19/19 PASS",
       "baseline_manifest": "PASS 161 exact Git blobs (89 development files)",
       "search_engine_suite": "PASS v1.5.14 search R2: 14 groups of assertions",
-      "windows_ci": "not run yet"
+      "windows_ci": "success (run 46935213018)"
     }
   }
 }

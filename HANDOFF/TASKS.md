@@ -1,7 +1,7 @@
 # TASKS — 2026-12-03
 
 ## 승인된 활성 개발
-**SIMAN-V1514-SEARCH-R2** — 검색 결과 파편화 해소 + 관대한 검색 문법. main 및 공개 릴리스 발행은 금지, 후보 artifact만 생성.
+**SIMAN-V1514-SEARCH-R2** — 코드·CI 완료, 사용자 실기 확인 대기 — 검색 결과 파편화 해소 + 관대한 검색 문법. main 및 공개 릴리스 발행은 금지, 후보 artifact만 생성.
 
 ## 이관 상태 (2026-11-28 완료분)
 - [x] PDF to Image 2026-11-26 실제 브랜치/STATE/TASKS/CI/export/초기 프롬프트 비교
@@ -22,10 +22,13 @@
 - **추가 파일:** `app/siman-update-1514.js`, `app/siman-update-1514.html`, `tests/v1514_autoapply.test.cjs`, `tests/v1514_deepseek_web.test.cjs`, `tests/v1514_grok_web.test.cjs`, `tests/v1514_search.test.cjs`, `RELEASE_NOTES_v1.5.14.md`, `HANDOFF/BASELINE_MANIFEST_v1514.json`
 - **기준선:** `HANDOFF/BASELINE_MANIFEST_v1514.json` (161 blob / 개발 트리 89파일). v1.5.13 매니페스트는 역사 기록으로 불변 유지.
 - **로컬 검증:** Node v24.22.1 — CI 16개 스위트 16/16 PASS, 앱 JS 19개 `node --check` 전건 PASS, `verify_baseline.py --manifest` PASS 161 blobs
-- **CI run:** (미실행 → 실행 후 URL 기입)
+- **CI run:** `46935213018` — **success** (2026-12-02T17:58:40Z 시작, 11단계 전건 success)
+  - https://github.com/sangkukzoa-ctrl/assets/actions/runs/46935213018
+  - commit `d1ce11f332b71e1f579ad8d3540554c726aa1971`, artifact `Siman-Handoff-v1.5.14-Windows-CI` (663,063 bytes)
+  - 기준선 PASS 161 exact Git blobs / 16 스위트 PASS / EXE 컴파일·최초 설치·제자리 갱신·사용자 파일 보존·반복 갱신(확장 파일 37개) / Chrome for Testing v1.5.13→v1.5.14 동일 ID 백그라운드 ACK / 후보 artifact만, 발행 없음
 - **실제 Chrome·Edge·실계정 검증:** 미완료
 - **공개 발행 승인:** NO
-- **미완료:** Windows CI 실행 및 로그 회수, 사용자 Chrome 실기 갱신 ACK 확인
+- **미완료:** 사용자 실제 Chrome에서 v1.5.14 설치 후 `setup.log`의 `BROWSER RELOADED:` 확인, 확장 ID·로컬 아카이브 보존 확인 / 실제 기록으로 검색 R2 품질(초성·퍼지 오탐률) 평가 및 기본값 조정
 
 ## 남은 기술 문제 (미승인 신규 과제)
 HANDOFF/06_NEXT_DEVELOPMENT_RISKS.md 참조.
