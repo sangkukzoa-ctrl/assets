@@ -1,0 +1,81 @@
+name: ChatLens shared core pixel-only preprocessing router
+on:
+  push:
+    branches: [chatlens-visual-router-v1]
+    paths: ['ChatLensOCR/benchmarks/visual_router_v1.py','.github/workflows/chatlens-visual-router-v1.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: '1'
+      OMP_THREAD_LIMIT: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore exactly evaluated public development cohorts
+        run: |
+          gh run download 47146233151 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoGapRecovery-v1-frozen --dir old
+          gh run download 47177157441 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-VisualDomain-v1-frozen --dir domain-old
+          gh run download 47186749427 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-DomainStrokePreserve-v2-frozen --dir preserve-old
+          gh run download 47186749427 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-DomainStrokePreserve-v2-evaluation --dir preserve-eval
+          echo 'a3829a1f461b85601a9a946413b7bbdc0f36bcc12cdeb895114ba1c2510d33e7  old/manifest.json' | sha256sum -c -
+          echo 'd5ef2875f763fae4e92d3ffa9091d5c5f880a12fb1aec470c7eecc0d863b6d60  domain-old/manifest.json' | sha256sum -c -
+          echo '484f823c586112c4efe292d7fc8a71201858b12f28d91ed5b6bcd5f2f1de7cb0  preserve-old/manifest.json' | sha256sum -c -
+      - name: Bounded installation
+        timeout-minutes: 12
+        run: |
+          set -euxo pipefail
+          for attempt in 1 2; do
+            if timeout 150s sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq; then break; fi
+            test "$attempt" != 2
+          done
+          for attempt in 1 2; do
+            if timeout 150s sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y fonts-nanum fonts-unfonts-core fonts-noto-cjk tesseract-ocr tesseract-ocr-kor tesseract-ocr-eng; then break; fi
+            test "$attempt" != 2
+          done
+          timeout 120s python -m pip install --timeout 20 --retries 2 Pillow==11.3.0 numpy==2.2.6 opencv-python-headless==4.12.0.88
+      - name: Run deterministic tests and freeze 216 novel images before fit
+        run: |
+          python -m py_compile ChatLensOCR/benchmarks/visual_router_v1.py
+          python -u ChatLensOCR/benchmarks/visual_router_v1.py freeze
+          sha256sum router-lab/manifest.json > router.sha
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChatLensOCR-VisualRouter-v1-frozen
+          path: router-lab/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Fit shallow pixel router on 306 previous rows and freeze model
+        run: |
+          python -u ChatLensOCR/benchmarks/visual_router_v1.py train
+          sha256sum router-lab/router.json > router-model.sha
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChatLensOCR-VisualRouter-v1-model
+          path: |
+            router-lab/router.json
+            router-model.sha
+          if-no-files-found: error
+          retention-days: 90
+      - name: Independent 216-row OCR comparison
+        run: python -u ChatLensOCR/benchmarks/visual_router_v1.py evaluate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChatLensOCR-VisualRouter-v1-evaluation
+          path: |
+            router-lab/report.json
+            router.sha
+            router-model.sha
+          if-no-files-found: warn
+          retention-days: 90
