@@ -2,9 +2,9 @@
   "schema_version": 1,
   "repository": "sangkukzoa-ctrl/assets",
   "main_snapshot": "d1a7af4196eb724d9d3327a534f48cbdd17e255c",
-  "release_ci_commit": "b3661054af79a60863cb8054a6900d853857b057",
-  "siman_tree": "a75395ff8d97828d894d192e8668fb43586299dc",
-  "development_tree": "a526d8bcd01f307a0f572342e77c3150591b0abe",
+  "release_ci_commit": "22491f809013047fe881c9847921d484ccee8e95",
+  "siman_tree": "e1f28baff9dbe224d827849cfed24b40f8e22677",
+  "development_tree": "b6eb76c9c612fa1c44a6730525f1a72db81cd080",
   "files": [
     {
       "path": "HANDOFF/production_workflows/siman-bootstrap-source.yml",
@@ -205,13 +205,13 @@
     },
     {
       "path": "siman/development/BLOGGER_INSTRUCTIONS.txt",
-      "git_blob_sha": "624fd2e02ac68d8f3521d487ee78c339df083c6e",
-      "bytes": 1343
+      "git_blob_sha": "992320f0ddc3cc984b3f92fa43a46961f0d34ad0",
+      "bytes": 1342
     },
     {
       "path": "siman/development/BLOG_UPDATE_COPY.txt",
-      "git_blob_sha": "8ccd59ec0a5cac510882b3db1c35e13f8779c7bd",
-      "bytes": 2096
+      "git_blob_sha": "88a4e8e39c8f358eed1d6abca3ea90453091a7f4",
+      "bytes": 3440
     },
     {
       "path": "siman/development/README_INSTALL_BETA.txt",
@@ -245,8 +245,8 @@
     },
     {
       "path": "siman/development/RELEASE_NOTES_v1.5.15.md",
-      "git_blob_sha": "02c65fa8b587314644ea1b60dd191fac3664e336",
-      "bytes": 4134
+      "git_blob_sha": "ceff7b2bd6a2c33f46141973cc72c503c2a8d612",
+      "bytes": 4976
     },
     {
       "path": "siman/development/RELEASE_NOTES_v1.5.5.md",
