@@ -1,0 +1,85 @@
+name: ChatLens OCR JamoCNN v3 small glyph augmentation study
+on:
+  push:
+    branches: [chatlens-jamo-cnn-v3-degradation]
+    paths: ['ChatLensOCR/benchmarks/jamo_cnn_v3.py','.github/workflows/chatlens-jamo-cnn-v3-degradation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: '1'
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      OMP_DYNAMIC: 'FALSE'
+      MKL_DYNAMIC: 'FALSE'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore V2 model and all exact frozen inputs
+        run: |
+          gh run download 47101133579 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v1-frozen-test --dir old
+          gh run download 47114838718 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v1-fresh-frozen --dir fresh
+          gh run download 47127329036 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v2-stress-frozen --dir stress-v2
+          gh run download 47127329036 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v2-weights --dir v2
+          gh run download 47127329036 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v2-evaluation --dir v2-eval
+          test -f v2-eval/report.json
+      - name: Install pinned CPU research environment
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-nanum fonts-unfonts-core fonts-noto-cjk tesseract-ocr tesseract-ocr-kor
+          python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install Pillow==11.3.0 numpy==2.2.6 opencv-python-headless==4.12.0.88 fonttools==4.59.0 onnx==1.17.0 onnxruntime==1.20.1
+      - name: Smoke test and freeze new independent degradation cohort
+        run: |
+          unset OMP_THREAD_LIMIT
+          python -m py_compile ChatLensOCR/benchmarks/jamo_cnn_v3.py
+          timeout 120s python -u ChatLensOCR/benchmarks/jamo_cnn_v3.py smoke
+          python -u ChatLensOCR/benchmarks/jamo_cnn_v3.py freeze
+          sha256sum v3-lab/novel/manifest.json > novel.sha
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChatLensOCR-JamoCNN-v3-novel-frozen
+          path: v3-lab/novel/
+          retention-days: 90
+          if-no-files-found: error
+      - name: Train same architecture on original plus augmented 134064 images
+        timeout-minutes: 30
+        run: |
+          unset OMP_THREAD_LIMIT
+          timeout 1650s python -u ChatLensOCR/benchmarks/jamo_cnn_v3.py train
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChatLensOCR-JamoCNN-v3-weights
+          path: |
+            v3-lab/*.json
+            v3-lab/*.npz
+            v3-lab/*.onnx
+            v3-lab/resume.pt
+          retention-days: 90
+          if-no-files-found: warn
+      - name: Evaluate 2304 glyphs and 1728 additional OCR baseline calls
+        run: |
+          unset OMP_THREAD_LIMIT
+          python -u ChatLensOCR/benchmarks/jamo_cnn_v3.py evaluate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChatLensOCR-JamoCNN-v3-evaluation
+          path: |
+            v3-lab/report.json
+            v3-lab/history.json
+            v3-lab/provenance.json
+            v3-lab/training_complete.json
+            novel.sha
+          retention-days: 90
+          if-no-files-found: warn
