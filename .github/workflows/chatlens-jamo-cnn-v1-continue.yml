@@ -1,0 +1,88 @@
+name: ChatLens OCR JamoCNN exact continuation and fresh font audit
+on:
+  push:
+    branches: [chatlens-jamo-cnn-v1-continue]
+    paths: ['ChatLensOCR/benchmarks/jamo_cnn_v1.py','.github/workflows/chatlens-jamo-cnn-v1-continue.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  continue:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: '1'
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      OMP_DYNAMIC: 'FALSE'
+      MKL_DYNAMIC: 'FALSE'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore frozen corpus, exact training checkpoint and baseline observations
+        run: |
+          gh run download 47101133579 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v1-frozen-test --dir jamo-lab
+          gh run download 47113353955 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v1-cpu-pilot-weights --dir pilot
+          gh run download 47113353955 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v1-cpu-pilot-evaluation --dir pilot-eval
+          gh run download 47102874936 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v1-stronger-baselines --dir stronger
+          echo '9d1690e0d8de6ef5b7aff6486a184d290f40530a11f8caec290a249e92b9d969  jamo-lab/manifest.json' | sha256sum -c -
+          echo 'eb6aae3869a35b8e7a5e8d3cea7055017cb312bbd16a445dd4a8908b9d0f04a0  pilot/jamo_cnn.onnx' | sha256sum -c -
+      - name: Install public fonts and pinned CPU research dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-nanum fonts-unfonts-core fonts-noto-cjk tesseract-ocr tesseract-ocr-kor
+          python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install Pillow==11.3.0 numpy==2.2.6 opencv-python-headless==4.12.0.88 fonttools==4.59.0 onnx==1.17.0 onnxruntime==1.20.1
+      - name: Freeze 576 additional isolated glyphs from unused fonts and syllable selection
+        run: |
+          python -m compileall -q ChatLensOCR/benchmarks
+          python ChatLensOCR/benchmarks/jamo_fresh_audit_v1.py freeze
+          sha256sum jamo-fresh/manifest.json > fresh-manifest.sha
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChatLensOCR-JamoCNN-v1-fresh-frozen
+          path: jamo-fresh/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Resume exact epoch 3 state through epoch 10
+        timeout-minutes: 25
+        run: |
+          unset OMP_THREAD_LIMIT
+          timeout 1350s python -u ChatLensOCR/benchmarks/jamo_cnn_v1.py train
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChatLensOCR-JamoCNN-v1-continued-weights
+          path: |
+            jamo-lab/*.json
+            jamo-lab/*.onnx
+            jamo-lab/*.npz
+            jamo-lab/epoch-*/
+          retention-days: 90
+          if-no-files-found: warn
+      - name: Verify ONNX and original fixed comparison
+        run: |
+          unset OMP_THREAD_LIMIT
+          python -u ChatLensOCR/benchmarks/jamo_cnn_v1.py evaluate
+      - name: Compare original and newly frozen cohort; component confusion audit
+        run: |
+          unset OMP_THREAD_LIMIT
+          python -u ChatLensOCR/benchmarks/jamo_fresh_audit_v1.py audit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChatLensOCR-JamoCNN-v1-continued-evaluation
+          path: |
+            jamo-lab/report.json
+            jamo-lab/history.json
+            jamo-lab/training_complete.json
+            jamo-lab/training_provenance.json
+            jamo-fresh/paired-report.json
+            fresh-manifest.sha
+          retention-days: 90
+          if-no-files-found: warn

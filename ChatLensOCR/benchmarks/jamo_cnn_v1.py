@@ -21,7 +21,8 @@ S=32
 TRAIN=(("NanumGothic.ttf",0),("UnDotum.ttf",0),("NotoSansCJK-Regular.ttc",1))
 TEST=(("NanumBarunGothic.ttf",0),("UnBatang.ttf",0),("NotoSerifCJK-Regular.ttc",1))
 EPOCHS=10
-PILOT_EPOCHS=3
+PILOT_EPOCHS=10
+RESUME_EPOCH=3
 BATCH=256
 FROZEN_MANIFEST='9d1690e0d8de6ef5b7aff6486a184d290f40530a11f8caec290a249e92b9d969'
 def sha(p):
@@ -161,8 +162,26 @@ def train():
     print("Construct optimizer",flush=True)
     optim=torch.optim.AdamW(m.parameters(),lr=.002,weight_decay=.0001,foreach=False)
     scheduler=torch.optim.lr_scheduler.CosineAnnealingLR(optim,T_max=EPOCHS,eta_min=.00025)
-    history=[]
-    for epoch in range(PILOT_EPOCHS):
+    # Exact resume, not a new random start. Verify source state before loading.
+    checkpoint=Path("pilot")/"epoch-03"
+    meta=json.loads((checkpoint/"checkpoint.json").read_text(encoding="utf-8"))
+    assert meta["epoch"]==RESUME_EPOCH and meta["schedule_epochs"]==EPOCHS
+    assert meta["manifest_sha256"]==frozen and meta["train_pixel_sha256"]==train_hash and meta["train_label_sha256"]==label_hash
+    assert sha(checkpoint/"resume.pt")==meta["resume_sha256"]
+    assert sha(checkpoint/"weights.npz")==meta["weights_sha256"]
+    state=torch.load(checkpoint/"resume.pt",map_location="cpu",weights_only=True)
+    assert state["epoch"]==RESUME_EPOCH and state["manifest_sha256"]==frozen
+    assert state["train_pixel_sha256"]==train_hash and state["train_label_sha256"]==label_hash
+    with np.load(checkpoint/"weights.npz",allow_pickle=False) as z:
+        assert set(z.files)==set(state["model"])
+        assert all(np.array_equal(z[k],v.detach().cpu().numpy()) for k,v in state["model"].items())
+    m.load_state_dict(state["model"]);optim.load_state_dict(state["optimizer"]);scheduler.load_state_dict(state["scheduler"])
+    generator.set_state(state["generator"]);torch.set_rng_state(state["torch_rng"])
+    assert scheduler.last_epoch==RESUME_EPOCH
+    history=json.loads((Path("pilot")/"history.json").read_text(encoding="utf-8"))
+    assert [e["epoch"] for e in history]==list(range(1,RESUME_EPOCH+1))
+    print("Verified exact epoch-3 model, optimizer, scheduler, RNG and training data",flush=True)
+    for epoch in range(RESUME_EPOCH,PILOT_EPOCHS):
         m.train();total=0;correct=0;parts=[0,0,0];epstart=time.perf_counter()
         order=torch.randperm(len(x),generator=generator)
         print("START EPOCH",epoch+1,flush=True)
@@ -195,7 +214,7 @@ def train():
     np.savez_compressed(ROOT/"weights.npz",**{k:v.detach().cpu().numpy() for k,v in m.state_dict().items()})
     torch.onnx.export(m,torch.zeros((1,2,S,S)),str(ROOT/"jamo_cnn.onnx"),input_names=["pixels"],output_names=["initial","medial","final"],dynamic_axes={"pixels":{0:"batch"},"initial":{0:"batch"},"medial":{0:"batch"},"final":{0:"batch"}},opset_version=17)
     assert sha(ROOT/"manifest.json")==frozen
-    dump(ROOT/"training_complete.json",{"epochs":PILOT_EPOCHS,"schedule_epochs":EPOCHS,"seconds":time.perf_counter()-start,"parameters":sum(p.numel() for p in m.parameters()),"onnx_sha256":sha(ROOT/"jamo_cnn.onnx"),"onnx_bytes":(ROOT/"jamo_cnn.onnx").stat().st_size,"weights_sha256":sha(ROOT/"weights.npz")})
+    dump(ROOT/"training_complete.json",{"epochs":PILOT_EPOCHS,"resumed_from":RESUME_EPOCH,"schedule_epochs":EPOCHS,"seconds":time.perf_counter()-start,"parameters":sum(p.numel() for p in m.parameters()),"onnx_sha256":sha(ROOT/"jamo_cnn.onnx"),"onnx_bytes":(ROOT/"jamo_cnn.onnx").stat().st_size,"weights_sha256":sha(ROOT/"weights.npz")})
     print("TRAINED", (ROOT/"training_complete.json").read_text(),flush=True)
 def tess_one(r):
     a=Image.open(ROOT/"test"/r["filename"]).convert("L")
