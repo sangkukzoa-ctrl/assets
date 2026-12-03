@@ -1,0 +1,54 @@
+name: ChatLens shared core adaptive row scale v1
+on:
+  push:
+    branches: [chatlens-adaptive-row-scale-v1]
+    paths: ['ChatLensOCR/benchmarks/adaptive_row_scale_v1.py','.github/workflows/chatlens-adaptive-row-scale-v1.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: '1'
+      OMP_THREAD_LIMIT: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore exact prior public images
+        run: |
+          gh run download 47146233151 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoGapRecovery-v1-frozen --dir old
+          echo 'a3829a1f461b85601a9a946413b7bbdc0f36bcc12cdeb895114ba1c2510d33e7  old/manifest.json' | sha256sum -c -
+      - name: Install pinned offline OCR environment
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-nanum fonts-unfonts-core fonts-noto-cjk tesseract-ocr tesseract-ocr-kor tesseract-ocr-eng
+          python -m pip install Pillow==11.3.0 numpy==2.2.6 opencv-python-headless==4.12.0.88
+      - name: Test and freeze 216 new rows before OCR
+        run: |
+          python -m py_compile ChatLensOCR/benchmarks/adaptive_row_scale_v1.py
+          python -u ChatLensOCR/benchmarks/adaptive_row_scale_v1.py freeze
+          sha256sum scale-lab/manifest.json > scale.sha
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChatLensOCR-AdaptiveRowScale-v1-frozen
+          path: scale-lab/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Compare fixed 3x versus height-conditioned scaling on 288 rows
+        run: python -u ChatLensOCR/benchmarks/adaptive_row_scale_v1.py evaluate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChatLensOCR-AdaptiveRowScale-v1-evaluation
+          path: |
+            scale-lab/report.json
+            scale.sha
+          if-no-files-found: warn
+          retention-days: 90
