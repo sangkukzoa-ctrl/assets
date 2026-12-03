@@ -4,12 +4,16 @@
 // The previous unpacked manifest may still be in Chrome memory while this updated
 // search.js file is read from its unchanged location on disk.
 const applyParams=new URLSearchParams(location.search);
+// v1.5.15: the v1.5.14 one-shot URL shape stays valid. An installer that is
+// already on disk may still open the older URL after the files were replaced,
+// and the v1.5.14 regression suite pins that legacy handshake.
+const APPLY_VERSIONS=['1.5.14','1.5.15'];
 if(applyParams.get('siman_auto_apply')==='1'){
  (async()=>{
   const version=String(applyParams.get('version')||'');
   const token=String(applyParams.get('token')||'');
   const port=Number(applyParams.get('port')||0);
-  if(version!=='1.5.15'||!/^[a-f0-9]{32}$/i.test(token)||
+  if(!APPLY_VERSIONS.includes(version)||!/^[a-f0-9]{32}$/i.test(token)||
      !Number.isInteger(port)||port<1024||port>65535)return;
   const pending={port,token,version,at:Date.now()};
   await chrome.storage.local.set({'siman:updater:pending':pending});

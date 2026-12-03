@@ -2,9 +2,9 @@
   "schema_version": 1,
   "repository": "sangkukzoa-ctrl/assets",
   "main_snapshot": "d1a7af4196eb724d9d3327a534f48cbdd17e255c",
-  "release_ci_commit": "748fca7a84",
-  "siman_tree": "343a3495125b94295c12bef238ac033a7462d1cb",
-  "development_tree": "6796fb19500983297410cac6b2dd4b33353d6e4c",
+  "release_ci_commit": "b3661054af79a60863cb8054a6900d853857b057",
+  "siman_tree": "a75395ff8d97828d894d192e8668fb43586299dc",
+  "development_tree": "a526d8bcd01f307a0f572342e77c3150591b0abe",
   "files": [
     {
       "path": "HANDOFF/production_workflows/siman-bootstrap-source.yml",
@@ -360,8 +360,8 @@
     },
     {
       "path": "siman/development/app/search.js",
-      "git_blob_sha": "a5a5533bf62b4186dcdc8d8bf2c8886570bfc1ab",
-      "bytes": 42295
+      "git_blob_sha": "24d3039d2760ccf68b1273cf509eac65564613c0",
+      "bytes": 42572
     },
     {
       "path": "siman/development/app/siman-update-1510.html",
