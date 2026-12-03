@@ -1,0 +1,65 @@
+name: ChatLens shared core evidence bounded weak stroke preservation
+on:
+  push:
+    branches: [chatlens-domain-stroke-preserve-v2]
+    paths: ['ChatLensOCR/benchmarks/domain_stroke_preserve_v2.py','.github/workflows/chatlens-domain-stroke-preserve-v2.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: '1'
+      OMP_THREAD_LIMIT: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore previous frozen cohorts
+        run: |
+          gh run download 47146233151 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoGapRecovery-v1-frozen --dir old
+          gh run download 47177157441 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-VisualDomain-v1-frozen --dir domain-old
+          echo 'a3829a1f461b85601a9a946413b7bbdc0f36bcc12cdeb895114ba1c2510d33e7  old/manifest.json' | sha256sum -c -
+          echo 'd5ef2875f763fae4e92d3ffa9091d5c5f880a12fb1aec470c7eecc0d863b6d60  domain-old/manifest.json' | sha256sum -c -
+      - name: Bounded installation
+        timeout-minutes: 12
+        run: |
+          set -euxo pipefail
+          for attempt in 1 2; do
+            if timeout 150s sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq; then break; fi
+            test "$attempt" != 2
+          done
+          for attempt in 1 2; do
+            if timeout 150s sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y fonts-nanum fonts-unfonts-core fonts-noto-cjk tesseract-ocr tesseract-ocr-kor tesseract-ocr-eng; then break; fi
+            test "$attempt" != 2
+          done
+          timeout 120s python -m pip install --timeout 20 --retries 2 Pillow==11.3.0 numpy==2.2.6 opencv-python-headless==4.12.0.88
+      - name: Verify stroke guard and freeze 162 new rows
+        run: |
+          python -m py_compile ChatLensOCR/benchmarks/domain_stroke_preserve_v2.py
+          python -u ChatLensOCR/benchmarks/domain_stroke_preserve_v2.py freeze
+          sha256sum stroke-preserve-lab/manifest.json > preserve.sha
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChatLensOCR-DomainStrokePreserve-v2-frozen
+          path: stroke-preserve-lab/
+          retention-days: 90
+          if-no-files-found: error
+      - name: Compare 306 rows, deduplicating identical OCR inputs
+        run: python -u ChatLensOCR/benchmarks/domain_stroke_preserve_v2.py evaluate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChatLensOCR-DomainStrokePreserve-v2-evaluation
+          path: |
+            stroke-preserve-lab/report.json
+            preserve.sha
+          retention-days: 90
+          if-no-files-found: warn
