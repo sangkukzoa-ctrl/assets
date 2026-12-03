@@ -1,0 +1,43 @@
+name: ChatLens OCR JamoCNN stronger isolated glyph baselines
+on:
+  push:
+    branches: [chatlens-jamo-baselines-v1]
+    paths: ['ChatLensOCR/benchmarks/jamo_baselines_v1.py','.github/workflows/chatlens-jamo-baselines-v1.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OMP_THREAD_LIMIT: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Download exact frozen 576-glyph test corpus
+        run: |
+          gh run download 47101133579 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v1-frozen-test --dir frozen
+          test -f frozen/manifest.json
+      - name: Install same OCR distribution and pinned preprocessing packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-kor
+          python -m pip install Pillow==11.3.0 numpy==2.2.6 opencv-python-headless==4.12.0.88
+      - name: Execute fixed 1728 glyph OCR calls and score
+        run: |
+          python -m py_compile ChatLensOCR/benchmarks/jamo_baselines_v1.py
+          python ChatLensOCR/benchmarks/jamo_baselines_v1.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChatLensOCR-JamoCNN-v1-stronger-baselines
+          path: baseline-results/
+          retention-days: 90
+          if-no-files-found: warn
