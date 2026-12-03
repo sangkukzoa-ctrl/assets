@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT=Path("layout-lab")
 SEED=2026120301
 FONT_ROOT=Path(os.environ.get("WINDIR",r"C:\Windows"))/"Fonts"
-FONTS=("malgun.ttf","gulim.ttc","batang.ttc")
+FONTS=(("malgun.ttf",0),("gulim.ttc",0),("gulim.ttc",1))
 LINES=(
 "오늘은 기록을 정리하고 다음 구역으로 이동합니다.",
 "지도 좌표 X: 24.8 Y: 16.2 확인했습니다.",
@@ -41,7 +41,7 @@ def distance(a,b):
 def generate():
     ROOT.mkdir(exist_ok=False);(ROOT/"images").mkdir()
     rng=random.Random(SEED);rows=[]
-    for fontname in FONTS:
+    for fontname,fontindex in FONTS:
       fontpath=FONT_ROOT/fontname
       assert fontpath.is_file(),fontpath
       for size in (14,18):
@@ -58,7 +58,7 @@ def generate():
             v+=np.random.default_rng(rr.randrange(2**32)).normal(0,2,(h,w))
             a=np.clip(v,0,190).astype(np.uint8)
             im=Image.fromarray(np.stack([a,np.clip(a.astype(int)+4,0,255).astype(np.uint8),np.clip(a.astype(int)+8,0,255).astype(np.uint8)],axis=2))
-            d=ImageDraw.Draw(im);font=ImageFont.truetype(str(fontpath),size)
+            d=ImageDraw.Draw(im);font=ImageFont.truetype(str(fontpath),size,index=fontindex)
             lines=[];boxes=[];y=14
             for k in range(7):
                 if layout=="gap" and k==3:y+=31
@@ -76,7 +76,7 @@ def generate():
                 y+=size+13
             filename=f"layout_{idx+1:02d}.png";p=ROOT/"images"/filename
             im.save(p)
-            rows.append({"filename":filename,"sha256":sha(p),"font":fontname,"font_sha256":sha(fontpath),"size":size,"layout":layout,"background":bgtype,"text":"\n".join(lines),"rows":boxes})
+            rows.append({"filename":filename,"sha256":sha(p),"font":fontname,"font_index":fontindex,"font_face":list(font.getname()),"font_sha256":sha(fontpath),"size":size,"layout":layout,"background":bgtype,"text":"\n".join(lines),"rows":boxes})
     assert len(rows)==36
     dump(ROOT/"manifest.json",{"seed":SEED,"complete":True,"records":rows,"note":"Synthetic research, not real game captures. GT fixed before OCR."})
     print("Frozen 36 synthetic screenshots",sha(ROOT/"manifest.json"),flush=True)
@@ -219,7 +219,11 @@ def evaluate(exe,data):
         errors["selected"]=errors[chosen]
         geos={k:geometry(v,est) for k,v in methods.items()}
         truth_rows=[(b[1],b[3]) for b in r["rows"]]
-        row_matches=sum(any(min(b,d)-max(a,c)>=.5*min(b-a,d-c) for c,d in truth_rows) for a,b in est)
+        pairs=sorted(((min(b,d)-max(a,c),i,j) for i,(a,b) in enumerate(est) for j,(c,d) in enumerate(truth_rows) if min(b,d)-max(a,c)>=.5*min(b-a,d-c)),reverse=True)
+        used_a=set();used_b=set()
+        for _,i,j in pairs:
+            if i not in used_a and j not in used_b:used_a.add(i);used_b.add(j)
+        row_matches=len(used_a)
         result={"filename":r["filename"],"background":r["background"],"layout":r["layout"],"chars":len(gt),"estimated_bands":est,"band_matches":row_matches,"gt_rows":len(truth_rows),"chosen":chosen,"reasons":reasons,"errors":errors,"geometry":geos,"methods":methods}
         results.append(result)
         print(r["filename"],r["layout"],r["background"],len(est),chosen,errors,flush=True)
