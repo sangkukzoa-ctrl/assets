@@ -1,9 +1,11 @@
 # TASKS — 2026-12-03
 
 ## 승인된 활성 개발
-**SIMAN-V1515-SEARCH-PERF** — 커밋·CI 대기 — 입력 중 검색 제거(Enter/버튼 트리거), 수집 중 자동 재검색 제거, 미리보기 생성 순서 개선. main 및 고정 Beta 포인터 변경 금지.
+없음. v1.5.15가 정식 릴리스로 발행되고 고정 배포 링크까지 v1.5.15로 교체되어, 승인된 활성 개발 과제는 모두 종료됐다.
 
-**SIMAN-V1514-SEARCH-R2** — 코드·CI·버전별 릴리스 완료, 사용자 실기 확인 대기 — 검색 결과 파편화 해소 + 관대한 검색 문법.
+**SIMAN-V1515-SEARCH-PERF** — 완료 (2026-12-03) — 입력 중 검색 제거(Enter/버튼 트리거), 수집 중 자동 재검색 제거, 미리보기 생성 순서 개선. CI success, 정식 릴리스 발행, 고정 링크 교체 완료.
+
+**SIMAN-V1514-SEARCH-R2** — 코드·CI·릴리스 완료, 사용자 실기 확인 대기 — 검색 결과 파편화 해소 + 관대한 검색 문법.
 
 ## SIMAN-V1515-SEARCH-PERF
 
@@ -15,9 +17,16 @@
 - **추가 파일:** `app/siman-update-1515.js`, `app/siman-update-1515.html`, `tests/v1515_autoapply.test.cjs`, `RELEASE_NOTES_v1.5.15.md`, `HANDOFF/BASELINE_MANIFEST_v1515.json`
 - **기준선:** `HANDOFF/BASELINE_MANIFEST_v1515.json` (165 blob / 개발 트리 93파일). v1.5.13·v1.5.14 매니페스트는 역사 기록으로 불변 유지.
 - **설치 관리자:** R12 → R13
-- **CI run:** `47084064133` (commit `4340761a3c`) — **failure**. 기준선 165 blob PASS, 패키징 PASS, 14개 스위트 PASS 후 `v1514_autoapply.test.cjs`가 라이브 manifest 버전을 1.5.14로 단정해 실패. 단정값을 1.5.15로 수정(픽스처 1.5.7/1.5.14는 유지)하고 재실행.
-- **공개 발행 승인:** CI 통과 시 버전별 릴리스 `siman-v1.5.15`만 발행(prerelease). 고정 Beta `siman-beta`는 v1.5.13 유지.
-- **미완료:** CI 결과 확인, 릴리스 발행, 사용자 실기 확인, 블로그 안내문
+- **CI 이력:**
+  - `47084064133` (commit `4340761a3c`) — **failure**. 기준선 165 blob PASS, 패키징 PASS, 14개 스위트 PASS 후 `v1514_autoapply.test.cjs`가 라이브 manifest 버전을 1.5.14로 단정해 실패. 단정값을 1.5.15로 수정(픽스처 1.5.7/1.5.14는 유지)하고 재실행.
+  - `47084361082` — **failure**. v1.5.14 자동 적용 핸드셰이크 회귀. `search.js`의 허용 버전이 `1.5.15`만 받아, 이미 설치된 v1.5.14 설치 관리자가 보내는 `version=1.5.14` 요청이 조용히 무시됐다. `APPLY_VERSIONS`를 `['1.5.14','1.5.15']`로 넓히고 매니페스트를 재생성해 해결.
+  - `47087882346` (commit `22491f80`) — **success** (11/11). 17개 Node 회귀 스위트와 Windows E2E 전건 통과.
+  - `47088285597` (commit `4b35455e`) — **success** (11/11). 릴리스 노트·블로그 원고·BLOGGER_INSTRUCTIONS를 v1.5.15 기준으로 갱신한 최종 빌드. artifact `Siman-Handoff-v1.5.15-Windows-CI` (676,011 bytes, id 15709906802).
+- **공개 발행 승인:** 사용자 지시(2026-12-03)에 따라 프리릴리즈가 아닌 **정식 릴리스**로 발행하고, 고정 배포 링크 `siman-beta`의 자산도 v1.5.15로 교체. main은 불변.
+- **릴리스:** https://github.com/sangkukzoa-ctrl/assets/releases/tag/siman-v1.5.15 (id 467604280, prerelease=false, 자산 5개)
+- **고정 링크 교체:** `siman-beta` (id 440039369) 기존 자산 6종 삭제 후 v1.5.15 자산 6종 업로드, 본문·제목을 v1.5.15로 교체, prerelease=false로 전환. 태그는 그대로.
+- **익명 다운로드 검증:** `siman-beta` 4종 + `siman-v1.5.15` 4종 전건 SHA-256 일치. 고정 링크의 `Siman_WEBSTORE.zip` 안 `manifest.json` = 1.5.15.
+- **미완료:** 사용자 실제 Chrome에서 v1.5.15 설치 후 `setup.log`의 `BROWSER RELOADED:` 확인, 확장 ID·로컬 아카이브 보존 확인 / 실제 기록으로 검색 R2 품질(초성·퍼지 오탐률) 평가 및 기본값 조정 / 블로그 게시
 
 ## 이관 상태 (2026-11-28 완료분)
 - [x] PDF to Image 2026-11-26 실제 브랜치/STATE/TASKS/CI/export/초기 프롬프트 비교
