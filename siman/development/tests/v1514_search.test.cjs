@@ -90,6 +90,6 @@ assert.ok(ui.includes("$('hits').querySelectorAll('.hit')"),'selection must be k
 // 14. the option controls the UI reads must exist in the page
 const html=app('search.html');
 for(const id of ['searchMode','optSpace','optFuzzy','queryNote'])assert.ok(html.includes('id="'+id+'"'),'missing control '+id);
-assert.ok(html.includes('v1.5.14'),'page version label');
+assert.ok(html.includes('v1.5.15'),'page version label');
 
-console.log('PASS v1.5.14 search R2: 14 groups of assertions');
+console.log('PASS v1.5.15 search R2: 14 groups of assertions');

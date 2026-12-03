@@ -1,7 +1,23 @@
 # TASKS — 2026-12-03
 
 ## 승인된 활성 개발
-**SIMAN-V1514-SEARCH-R2** — 코드·CI 완료, 사용자 실기 확인 대기 — 검색 결과 파편화 해소 + 관대한 검색 문법. main 및 공개 릴리스 발행은 금지, 후보 artifact만 생성.
+**SIMAN-V1515-SEARCH-PERF** — 커밋·CI 대기 — 입력 중 검색 제거(Enter/버튼 트리거), 수집 중 자동 재검색 제거, 미리보기 생성 순서 개선. main 및 고정 Beta 포인터 변경 금지.
+
+**SIMAN-V1514-SEARCH-R2** — 코드·CI·버전별 릴리스 완료, 사용자 실기 확인 대기 — 검색 결과 파편화 해소 + 관대한 검색 문법.
+
+## SIMAN-V1515-SEARCH-PERF
+
+- **사용자 요청:** 글자 입력 중 검색이 아니라, 다 입력한 뒤 검색 버튼 또는 Enter로 검색되게 하고 메모리 관리를 개선
+- **승인 범위:** 검색 트리거·결과 렌더링·미리보기 생성 순서, 버전 표기, 설치 관리자 리비전, CI/기준선, 사용자 문서. 수집기·저장 형식·확장 ID·설치 경로·배포 주소는 변경 금지.
+- **수용 기준:** 키 입력마다 검색이 돌지 않음 / Enter·버튼으로만 검색 / 한글 조합 중 Enter 오작동 없음 / 수집 중 자동 재검색 없음 / 검색 결과 내용은 v1.5.14와 동일 / CI 17개 스위트 및 앱 JS 구문 검사 통과
+- **브랜치:** `siman-v1514/2026-12-03` (기준 HEAD `748fca7a84`)
+- **변경 파일:** `app/background.js`, `app/content.js`, `app/core.js`, `app/manifest.json`, `app/page.js`, `app/search.html`, `app/search.js`, `installer/SimanSetup.cs`, `README_INSTALL_BETA.txt`, `tests/v1514_deepseek_web.test.cjs`, `tests/v1514_grok_web.test.cjs`, `tests/v1514_search.test.cjs`
+- **추가 파일:** `app/siman-update-1515.js`, `app/siman-update-1515.html`, `tests/v1515_autoapply.test.cjs`, `RELEASE_NOTES_v1.5.15.md`, `HANDOFF/BASELINE_MANIFEST_v1515.json`
+- **기준선:** `HANDOFF/BASELINE_MANIFEST_v1515.json` (165 blob / 개발 트리 93파일). v1.5.13·v1.5.14 매니페스트는 역사 기록으로 불변 유지.
+- **설치 관리자:** R12 → R13
+- **CI run:** 대기 중
+- **공개 발행 승인:** CI 통과 시 버전별 릴리스 `siman-v1.5.15`만 발행(prerelease). 고정 Beta `siman-beta`는 v1.5.13 유지.
+- **미완료:** CI 결과 확인, 릴리스 발행, 사용자 실기 확인, 블로그 안내문
 
 ## 이관 상태 (2026-11-28 완료분)
 - [x] PDF to Image 2026-11-26 실제 브랜치/STATE/TASKS/CI/export/초기 프롬프트 비교

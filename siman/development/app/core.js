@@ -319,12 +319,16 @@ function search(records,query,filters,options){
    if(filters&&filters.role&&filters.role!=='all'&&m.role!==filters.role)continue;
    const res=matchText(m.text,pos,opts,m);
    if(!res)continue;
-   const sn=makeSnippet(m.text,res.ranges,opts.around);
-   rows.push({key:r.key,provider:r.provider,title:r.title,projectName:r.projectName||'',index:m.index,role:m.role,uid:m.uid,score:res.score,snippet:sn.text,snippetRanges:sn.ranges});
+   // v1.5.15: keep only the match position here. Preview text is built after sorting
+   // and truncation, so rows that are never displayed allocate no snippet strings.
+   rows.push({key:r.key,provider:r.provider,title:r.title,projectName:r.projectName||'',index:m.index,role:m.role,uid:m.uid,score:res.score,text:m.text,ranges:res.ranges});
   }
   if(!titleRes&&!rows.length)continue;
   rows.sort((a,b)=>b.score-a.score||a.index-b.index);
-  const shown=rows.slice(0,opts.perConversation);
+  const shown=rows.slice(0,opts.perConversation).map(x=>{
+   const sn=makeSnippet(x.text,x.ranges,opts.around);
+   return {key:x.key,provider:x.provider,title:x.title,projectName:x.projectName,index:x.index,role:x.role,uid:x.uid,score:x.score,snippet:sn.text,snippetRanges:sn.ranges};
+  });
   const groupScore=(titleRes?60+titleRes.score:0)+rows.reduce((s,x)=>s+Math.min(x.score,40),0)+Math.min(rows.length,10)*3;
   groups.push({key:r.key,provider:r.provider,title:r.title,projectName:r.projectName||'',url:r.url||'',updated:r.updated||'',complete:!!r.complete,
    titleMatch:!!titleRes,titleRanges:titleRes?titleRes.ranges:[],messageCount:rows.length,totalMessages:(r.messages||[]).length,

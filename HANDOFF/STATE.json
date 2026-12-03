@@ -5,10 +5,10 @@
   "project": "심안(心眼) / Siman",
   "publisher": "2bornot",
   "requested_action": "Approved: improve Siman search so results are grouped per conversation and tolerant of imperfect recall (wildcards/filters). No release publication authorized.",
-  "task_status": "v1514_released_as_versioned_prerelease_pending_user_install_check",
+  "task_status": "v1515_committed_ci_pending_user_install_check",
   "next_task": null,
   "approved_active_development_tasks": [
-    "SIMAN-V1514-SEARCH-R2"
+    "SIMAN-V1515-SEARCH-PERF"
   ],
   "normal_chat_only": true,
   "agent_allowed": false,
@@ -25,7 +25,10 @@
     "base_commit": "bb6fdaadc598bf64278376e5cf9ba49c922c7a49",
     "source_tree_v1514": "eb30ad73f50776bf194d7bd4ede4ed891c7780f0",
     "siman_tree_v1514": "6ad6caa9c00279e90084224ede26121a770a2b11",
-    "baseline_manifest_v1514": "HANDOFF/BASELINE_MANIFEST_v1514.json"
+    "baseline_manifest_v1514": "HANDOFF/BASELINE_MANIFEST_v1514.json",
+    "source_tree_v1515": "47137ce0d9094efb8212504861caa352117df19d",
+    "siman_tree_v1515": "1e57198ec114b1ead9c1bce21e08179b3f95c2d4",
+    "baseline_manifest_v1515": "HANDOFF/BASELINE_MANIFEST_v1515.json"
   },
   "release": {
     "version": "1.5.13",
@@ -121,9 +124,9 @@
     }
   },
   "unresolved": [
-    "User-side real Chrome install of v1.5.14: confirm BROWSER RELOADED ACK, same extension ID, preserved local archive",
+    "v1.5.15 CI run result and artifact digest: pending",
+    "User-side real Chrome install of v1.5.14/v1.5.15: confirm BROWSER RELOADED ACK, same extension ID, preserved local archive",
     "Evaluate search R2 quality on real user archives (Korean initial consonant and fuzzy false-positive rate); tune defaults if needed",
-    "Validate actual v1.5.14 installer ACK in user Chrome; preserve extension identity/data",
     "Explain ChatGPT completion decrease 532 -> 183 without assuming deletion; verify profile/ID/archive continuity, then residual 429 recovery",
     "Confirm Claude 503 retry in user account",
     "Verify Grok actual authenticated account and all providers incremental/complete coverage",
@@ -144,8 +147,8 @@
     "session_3": "siman/HANDOFF_SIMAN_3_2026-11-12.md newest section v1.5.13; README and release notes",
     "raw_private_logs_included": false
   },
-  "release_authorization": "NONE for v1.5.14; production main untouched; candidate artifacts only",
-  "next_action": "User installs SimanSetup.exe from the siman-v1.5.14 release on a real Chrome profile, confirms BROWSER RELOADED ACK, same extension ID and preserved archive, then reports search quality. Flip siman-beta to v1.5.14 only after that confirmation.",
+  "release_authorization": "NONE for production main. Versioned prerelease siman-v1.5.15 only after CI success; fixed pointer siman-beta stays on v1.5.13.",
+  "next_action": "Read the v1.5.15 CI run on branch siman-v1514/2026-12-03. If every suite passes, publish prerelease siman-v1.5.15 with the Windows CI artifact and SHA256SUMS, then hand the download link to the user. siman-beta stays on v1.5.13 until the user confirms a real Chrome install.",
   "development_v1514": {
     "version": "1.5.14",
     "installer_revision": 12,
@@ -211,5 +214,42 @@
     "fixed_beta_pointer": "still siman-v1.5.13 (unchanged)",
     "auto_update_channel": "none; SimanSetup.cs has no network update check, so publishing does not push to existing users",
     "main_untouched": "d1a7af4196eb724d9d3327a534f48cbdd17e255c"
+  },
+  "development_v1515": {
+    "version": "1.5.15",
+    "installer_revision": 13,
+    "published": false,
+    "scope": [
+      "search.js: per-keystroke input listener removed; search runs on Enter or the search button only (IME-safe guard: isComposing / keyCode 229)",
+      "search.js: collection no longer auto-re-runs the search; a 'new records' notice with a manual re-search button replaces it",
+      "search.js: visible rows capped at 10 per conversation / 100 total with 'show more' expansion",
+      "core.js: sort and truncate matches before building preview snippets (no change to result content)",
+      "version bump 1.5.14 -> 1.5.15 across manifest/background/content/page/search.html and SimanSetup.cs (R13)",
+      "new bootstrap siman-update-1515.js/.html",
+      "CI: v1.5.15 strings, 17 suites, BASELINE_MANIFEST_v1515.json"
+    ],
+    "changed_files": [
+      "siman/development/app/background.js",
+      "siman/development/app/content.js",
+      "siman/development/app/core.js",
+      "siman/development/app/manifest.json",
+      "siman/development/app/page.js",
+      "siman/development/app/search.html",
+      "siman/development/app/search.js",
+      "siman/development/installer/SimanSetup.cs",
+      "siman/development/README_INSTALL_BETA.txt",
+      "siman/development/tests/v1514_deepseek_web.test.cjs",
+      "siman/development/tests/v1514_grok_web.test.cjs",
+      "siman/development/tests/v1514_search.test.cjs"
+    ],
+    "added_files": [
+      "siman/development/app/siman-update-1515.html",
+      "siman/development/app/siman-update-1515.js",
+      "siman/development/tests/v1515_autoapply.test.cjs",
+      "siman/development/RELEASE_NOTES_v1.5.15.md",
+      "HANDOFF/BASELINE_MANIFEST_v1515.json"
+    ],
+    "baseline_manifest": "165 exact Git blobs (93 development files)",
+    "local_verification": "not run in this environment; CI is the first executor"
   }
 }

@@ -1,4 +1,4 @@
-/* 心眼 v1.5.14: local archive with explicit crawl counters. */
+/* 心眼 v1.5.15: local archive with explicit crawl counters. */
 (()=>{'use strict';
 // Installer-controlled one-shot reload, initiated from an extension-owned options page.
 // The previous unpacked manifest may still be in Chrome memory while this updated
@@ -9,7 +9,7 @@ if(applyParams.get('siman_auto_apply')==='1'){
   const version=String(applyParams.get('version')||'');
   const token=String(applyParams.get('token')||'');
   const port=Number(applyParams.get('port')||0);
-  if(version!=='1.5.14'||!/^[a-f0-9]{32}$/i.test(token)||
+  if(version!=='1.5.15'||!/^[a-f0-9]{32}$/i.test(token)||
      !Number.isInteger(port)||port<1024||port>65535)return;
   const pending={port,token,version,at:Date.now()};
   await chrome.storage.local.set({'siman:updater:pending':pending});
@@ -25,7 +25,7 @@ if(applyParams.get('siman_auto_apply')==='1'){
 const $=id=>document.getElementById(id);
 const PROVIDERS=SimanCore.PROVIDERS;
 const BASE={chatllm:'https://apps.abacus.ai/chatllm/',chatgpt:'https://chatgpt.com/',claude:'https://claude.ai/',deepseek:'https://chat.deepseek.com/',gemini:'https://gemini.google.com/app',grok:'https://grok.com/'};
-let cache=new Map(),hits=[],selected=null,record=null,lastQ='',lastOpts=SimanCore.SEARCH_DEFAULTS,searchId=0,lastStatus='',refreshTimer=0;
+let cache=new Map(),hits=[],selected=null,record=null,lastQ='',lastOpts=SimanCore.SEARCH_DEFAULTS,searchId=0,lastStatus='',pendingNewRecords=0;
 let batchRunning=false,batchStop=false,batchCurrent='',batchCompleted=[];
 const BULK=['chatllm','claude','deepseek','gemini','grok','chatgpt'];
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -71,11 +71,11 @@ function highlightRanges(node,text,ranges){const s=String(text??'');node.replace
   if(st>from)node.append(document.createTextNode(s.slice(from,st)));
   const mark=document.createElement('mark');mark.textContent=s.slice(st,en);node.append(mark);from=en}
  if(from<s.length)node.append(document.createTextNode(s.slice(from)))}
-// R2 search options come from the visible controls so every keystroke uses the same rules.
+// R2 search options come from the visible controls so every submitted query uses the same rules.
 function searchOptions(){return {mode:$('searchMode')?.value==='or'?'or':'and',
  ignoreSpace:$('optSpace')?!!$('optSpace').checked:true,
  fuzzy:$('optFuzzy')?!!$('optFuzzy').checked:false,
- perConversation:40,limit:200}}
+ perConversation:10,limit:100}}
 function rowNode(row){const div=document.createElement('div');div.className='hit';div.setAttribute('role','button');div.tabIndex=0;
  div.dataset.key=String(row.key);div.dataset.index=String(row.index);
  const heading=document.createElement('div');heading.className='heading';
@@ -112,8 +112,9 @@ function groupCard(g){const card=document.createElement('div');card.className='g
   btn.onclick=()=>{for(const el of box.children)el.hidden=false;btn.remove()};card.append(btn)}
  return card}
 function doSearch(){const q=$('query').value.trim();lastQ=q;const h=$('hits');const id=++searchId;
- if(!q){h.innerHTML='<div class="placeholder">검색어를 입력하면 저장된 모든 대화 원문에서 찾습니다.</div>';$('hitCount').textContent='';hits=[];return}
- // In-memory cache lets every keystroke search without a worker or repeated disk reads.
+ clearNewRecordsNote();
+ if(!q){h.innerHTML='<div class="placeholder">검색어를 입력하고 Enter 또는 검색 버튼을 누르면 저장된 모든 대화 원문에서 찾습니다.</div>';$('hitCount').textContent='';hits=[];return}
+ // In-memory cache lets one submitted query search without a worker or repeated disk reads.
  lastOpts=searchOptions();
  const res=SimanCore.search([...cache.values()],q,{provider:$('provider').value,role:$('role').value},lastOpts);
  if(id!==searchId)return;
@@ -147,7 +148,7 @@ async function copy(value){try{await navigator.clipboard.writeText(value);toast(
 const formatted=m=>`${label(m.role)} (#${Number(m.index)+1})\n${m.text||''}`;
 $('copyDiagnostics').onclick=async()=>{
  try{const s=await SimanStore.getStatus(),cats=await SimanStore.getCatalogs();const out=[];
- out.push('심안 v1.5.14 · 수집 진단 (원문 및 로그인 정보 미포함)',new Date().toISOString());
+ out.push('심안 v1.5.15 · 수집 진단 (원문 및 로그인 정보 미포함)',new Date().toISOString());
  for(const p of Object.keys(PROVIDERS)){const c=cats[p]||{};const statuses={};for(const x of Object.values(c))statuses[x.status||'pending']=(statuses[x.status||'pending']||0)+1;
  out.push(`${PROVIDERS[p]}: 발견 ${Object.keys(c).length}, ${JSON.stringify(statuses)}`);}
  for(const [p,v] of Object.entries(s.active||{}))out.push(`${p} 진행: ${v.stage||''} · 처리 ${v.done||0}/${v.total||0} · 429 재개 ${v.retryAt?new Date(v.retryAt).toISOString():'-'}`);
@@ -159,7 +160,7 @@ $('saveDebug').onclick=async()=>{
  const button=$('saveDebug');button.disabled=true;
  try{
   const state=await SimanStore.getStatus(),cats=await SimanStore.getCatalogs(),logs=await SimanStore.getDebug();
-  const lines=['심안(心眼) v1.5.14 상세 디버그 로그',
+  const lines=['심안(心眼) v1.5.15 상세 디버그 로그',
     '생성: '+new Date().toISOString(),
     '브라우저: '+navigator.userAgent.replace(/\d{3,}/g,'[숫자]'),
     '확장 컨텍스트 정상: '+Boolean(chrome.runtime?.id),
@@ -200,7 +201,7 @@ $('saveDebug').onclick=async()=>{
   const text=lines.join('\n');
   const blob=new Blob([text],{type:'text/plain;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
   const now=new Date(),stamp=now.getFullYear()+String(now.getMonth()+1).padStart(2,'0')+String(now.getDate()).padStart(2,'0')+'_'+String(now.getHours()).padStart(2,'0')+String(now.getMinutes()).padStart(2,'0')+String(now.getSeconds()).padStart(2,'0');
-  a.href=url;a.download='Siman_v1.5.14_Debug_'+stamp+'.txt';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+  a.href=url;a.download='Siman_v1.5.15_Debug_'+stamp+'.txt';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
   toast('진단 TXT를 저장했습니다.');
  }catch(e){toast('진단 로그 저장 실패: '+e.message);await debug('EXPORT_ERROR',e.message,'ERROR')}
  finally{button.disabled=false}
@@ -218,7 +219,7 @@ async function installBridge(tabId){const target={tabId};
  const iso=await chrome.scripting.executeScript({target,world:'ISOLATED',func:()=>!!globalThis.__simanContentV155&&!!globalThis.SimanStore});
  if(!iso[0]?.result)await chrome.scripting.executeScript({target,world:'ISOLATED',files:['core.js','store.js','content.js']});
  const existing=await chrome.scripting.executeScript({target,world:'MAIN',func:()=>globalThis.__SimanRunnerV155?.ping()?.version||''});
- if(existing[0]?.result!=='1.5.14')
+ if(existing[0]?.result!=='1.5.15')
   await chrome.scripting.executeScript({target,world:'MAIN',files:['core.js','network.js','deepseek-web.js','gemini-web.js','grok-web.js','page.js']});
  let isolated;
  for(let attempt=0;attempt<8;attempt++){
@@ -229,7 +230,7 @@ async function installBridge(tabId){const target={tabId};
  if(!isolated?.[0]?.result?.ready||!isolated?.[0]?.result?.storage)throw Error('로컬 저장용 스크립트 초기화 실패 · 저장소 의존성 또는 확장 프로그램 재로드 상태 확인');
  const main=await chrome.scripting.executeScript({target,world:'MAIN',func:()=>window.__SimanRunnerV155?.ping()||{ok:false,error:'runner missing'}});
  const ping=main[0]?.result;
- if(!ping?.ok||ping.version!=='1.5.14')throw Error('수집기 버전 연결 실패: '+(ping?.error||'다른 버전 실행 중'));
+ if(!ping?.ok||ping.version!=='1.5.15')throw Error('수집기 버전 연결 실패: '+(ping?.error||'다른 버전 실행 중'));
  // A marker means nothing unless main-world collector can exchange a message with isolated storage.
  const echo=await chrome.scripting.executeScript({target,world:'MAIN',func:async()=>{try{return await window.__SimanRunnerV155.pingStorage()}catch(e){return {ok:false,error:String(e.message||e)}}}});
  const bridge=echo[0]?.result;
@@ -241,7 +242,7 @@ async function probeVersion(tabId){try{const r=await chrome.scripting.executeScr
 async function prepareConnection(p){
  let tab=await tabFor(p);let ping=await probeVersion(tab.id),reloaded=false;
  // Old extension contexts retain stale message handlers. Reload ONCE if a mismatched/no runner exists.
- if(ping?.version!=='1.5.14'){
+ if(ping?.version!=='1.5.15'){
   await debug('REFRESH',PROVIDERS[p]+' 이전 버전 또는 수집기 없음 — 서비스 탭 자동 새로고침');
   await chrome.tabs.reload(tab.id);await waitTab(tab.id);reloaded=true;
  }
@@ -441,17 +442,38 @@ async function gotoOriginal(){if(!record)return;let url=SimanCore.sourceUrl(reco
  }
  toast('이 대화의 검증된 원본 이동 주소가 없습니다.');}
 $('openOriginal').onclick=gotoOriginal;
-$('query').addEventListener('input',()=>{clearTimeout(refreshTimer);refreshTimer=setTimeout(doSearch,90)});
+// v1.5.15: search runs only on an explicit submit. Typing no longer rescans the whole
+// archive on every keystroke, so long archives stay responsive and no throwaway
+// previews are built while the user is still composing the query.
+function clearNewRecordsNote(){pendingNewRecords=0;const n=document.getElementById('newRecordsNote');if(n)n.remove()}
+function markNewRecords(n){pendingNewRecords+=n;const anchor=$('hitCount');if(!anchor)return;
+ let note=document.getElementById('newRecordsNote');
+ if(!note){note=document.createElement('span');note.id='newRecordsNote';note.style.cssText='margin-left:10px;color:#9fd0ff';anchor.after(note)}
+ note.replaceChildren(document.createTextNode('새 기록 '+pendingNewRecords+'건 '));
+ const btn=document.createElement('button');btn.type='button';btn.textContent='다시 검색';
+ btn.style.cssText='margin-left:6px;padding:2px 8px;font-size:11px;cursor:pointer';
+ btn.onclick=()=>{clearNewRecordsNote();doSearch()};
+ note.append(btn)}
+const queryInput=$('query');
+queryInput.addEventListener('keydown',e=>{
+ if(e.key!=='Enter'||e.isComposing||e.keyCode===229)return;
+ e.preventDefault();doSearch();
+});
 $('search').onclick=doSearch;$('provider').onchange=doSearch;$('role').onchange=doSearch;
 async function importRecords(records){let n=0;for(const r of records){if(!SimanStore.valid(r))continue;n++;await SimanStore.save(r)}return n}
 $('importFile').onchange=async e=>{let count=0,errors=[];for(const f of e.target.files){try{let arr=[];if(/\.zip$/i.test(f.name)){const zip=await JSZip.loadAsync(f);for(const z of Object.values(zip.files)){if(z.dir||!/(?:conversation|chat|history|siman|gemini|myactivity).*\.json$/i.test(z.name)||/node_modules|__MACOSX/i.test(z.name))continue;let raw=JSON.parse(await z.async('string'));arr.push(...(Array.isArray(raw?.simanRecords)?raw.simanRecords:SimanCore.parseImport(raw,z.name)))}}
  else{const raw=JSON.parse(await f.text());arr=Array.isArray(raw?.simanRecords)?raw.simanRecords:SimanCore.parseImport(raw,f.name)}count+=await importRecords(arr)}catch(err){errors.push(f.name+': '+err.message)}}await loadRecords();toast('원문 가져오기: '+count+'개'+(errors.length?' / 오류 '+errors.slice(0,2).join('; '):''));e.target.value=''};
 $('export').onclick=async()=>{try{const data=JSON.stringify({format:'siman-archive-1',exportedAt:new Date().toISOString(),simanRecords:[...cache.values()]});const u=URL.createObjectURL(new Blob([data],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='Siman_Archive_'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),30000);toast('로컬 원문 백업 완료')}catch(e){toast('백업 실패: '+e.message)}};
 $('clear').onclick=async()=>{if(!confirm('심안에 저장된 로컬 색인을 삭제할까요? 원래 채팅은 삭제되지 않습니다.'))return;await SimanStore.clear();await loadRecords();toast('로컬 색인 삭제 완료')};
-chrome.storage.onChanged.addListener((changes,area)=>{if(area!=='local')return;let changed=false;for(const [k,v] of Object.entries(changes))if(k.startsWith(SimanStore.PREFIX)){const r=v.newValue;if(r)cache.set(r.key,r);else cache.delete(k.slice(SimanStore.PREFIX.length));changed=true}
- if(changed){renderStats().catch(()=>{});if($('query').value.trim()){clearTimeout(window.__simanReloadTimer);window.__simanReloadTimer=setTimeout(doSearch,250)}}if(Object.keys(changes).some(k=>k.startsWith(SimanStore.CATALOG)))renderStats().catch(()=>{});if(changes[SimanStore.META])renderStatus()});
+chrome.storage.onChanged.addListener((changes,area)=>{if(area!=='local')return;let changed=false,added=0;
+ for(const [k,v] of Object.entries(changes))if(k.startsWith(SimanStore.PREFIX)){const r=v.newValue;if(r){if(!cache.has(r.key))added++;cache.set(r.key,r)}else cache.delete(k.slice(SimanStore.PREFIX.length));changed=true}
+ // v1.5.15: a running collection no longer re-runs the whole search for every stored
+ // record. The current result list stays put and offers an explicit re-search instead.
+ if(changed){renderStats().catch(()=>{});if(added&&lastQ)markNewRecords(added)}
+ if(Object.keys(changes).some(k=>k.startsWith(SimanStore.CATALOG)))renderStats().catch(()=>{});
+ if(changes[SimanStore.META])renderStatus()});
 window.addEventListener('error',e=>{debug('UI_ERROR',String(e.message||'알 수 없는 UI 오류'),'ERROR')});
 window.addEventListener('unhandledrejection',e=>{debug('UNHANDLED_PROMISE',String(e.reason?.message||e.reason||'비동기 오류'),'ERROR')});
-debug('UI_BOOT','심안 v1.5.14 검색 화면 시작');
+debug('UI_BOOT','심안 v1.5.15 검색 화면 시작');
 setInterval(()=>{if(!chrome.runtime?.id){batchLabel('확장프로그램이 갱신되었습니다. 연결을 복구하기 위해 검색 화면을 다시 엽니다.');location.reload();return}renderStatus()},3000);(async()=>{try{await SimanStore.migrate();await loadRecords();await renderStatus()}catch(e){toast('초기 기록 읽기 실패: '+e.message);$('progress').textContent=e.message}})();
 })();

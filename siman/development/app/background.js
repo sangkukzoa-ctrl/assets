@@ -1,4 +1,4 @@
-/* Siman v1.5.14 — one-shot self-update handshake. Never touches chat archives. */
+/* Siman v1.5.15 — one-shot self-update handshake. Never touches chat archives. */
 'use strict';
 const KEY='siman:updater:pending';
 const PROVIDERS=['https://apps.abacus.ai/*','https://*.abacus.ai/*',
@@ -36,7 +36,7 @@ async function refreshChatTabs() {
  }
  return {refreshed,skippedDraft,failed};
 }
-// v1.5.14: the installer writes a one-time request into the SAME unpacked
+// v1.5.15: the installer writes a one-time request into the SAME unpacked
 // extension directory before invoking the Chrome extensions-manager Reload.
 // Chrome itself loads this service worker after Reload; no external navigation
 // to chrome-extension:// (blocked by Chrome in real user profile) is necessary.
