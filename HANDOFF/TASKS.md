@@ -27,7 +27,8 @@
   - commit `d1ce11f332b71e1f579ad8d3540554c726aa1971`, artifact `Siman-Handoff-v1.5.14-Windows-CI` (663,063 bytes)
   - 기준선 PASS 161 exact Git blobs / 16 스위트 PASS / EXE 컴파일·최초 설치·제자리 갱신·사용자 파일 보존·반복 갱신(확장 파일 37개) / Chrome for Testing v1.5.13→v1.5.14 동일 ID 백그라운드 ACK / 후보 artifact만, 발행 없음
 - **실제 Chrome·Edge·실계정 검증:** 미완료
-- **공개 발행 승인:** NO
+- **공개 발행 승인:** 버전별 릴리스 `siman-v1.5.14`만 발행(prerelease). 고정 Beta `siman-beta`는 v1.5.13 유지.
+- **릴리스:** https://github.com/sangkukzoa-ctrl/assets/releases/tag/siman-v1.5.14 (id 467459551, 자산 5개, 익명 다운로드 HTTP 200 및 SHA-256 일치 확인)
 - **미완료:** 사용자 실제 Chrome에서 v1.5.14 설치 후 `setup.log`의 `BROWSER RELOADED:` 확인, 확장 ID·로컬 아카이브 보존 확인 / 실제 기록으로 검색 R2 품질(초성·퍼지 오탐률) 평가 및 기본값 조정
 
 ## 남은 기술 문제 (미승인 신규 과제)
