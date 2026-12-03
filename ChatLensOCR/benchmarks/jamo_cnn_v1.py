@@ -21,7 +21,9 @@ S=32
 TRAIN=(("NanumGothic.ttf",0),("UnDotum.ttf",0),("NotoSansCJK-Regular.ttc",1))
 TEST=(("NanumBarunGothic.ttf",0),("UnBatang.ttf",0),("NotoSerifCJK-Regular.ttc",1))
 EPOCHS=10
+PILOT_EPOCHS=3
 BATCH=256
+FROZEN_MANIFEST='9d1690e0d8de6ef5b7aff6486a184d290f40530a11f8caec290a249e92b9d969'
 def sha(p):
     h=hashlib.sha256()
     with open(p,"rb") as f:
@@ -139,37 +141,61 @@ def train():
     frozen=sha(ROOT/"manifest.json")
     mfest=json.loads((ROOT/"manifest.json").read_text(encoding="utf-8"))
     assert all(sha(ROOT/"test"/r["filename"])==r["sha256"] for r in mfest["records"])
-    torch.manual_seed(SEED);torch.set_num_threads(min(4,os.cpu_count() or 1))
-    cv2.setNumThreads(1)
+    assert frozen==FROZEN_MANIFEST
+    assert [face_info(x) for x in TRAIN]==mfest['fonts']['train'], 'Training font mismatch'
+    torch.manual_seed(SEED)
+    print('CPU configuration',torch.get_num_threads(),torch.get_num_interop_threads(),flush=True)
     start=time.perf_counter()
+    print('Rendering training pixels',flush=True)
     x,y=training_data()
+    print('Training data generated',x.shape,y.shape,flush=True)
     train_hash=hashlib.sha256(memoryview(x)).hexdigest()
     label_hash=hashlib.sha256(memoryview(y)).hexdigest()
     dump(ROOT/"training_provenance.json",{"manifest_sha256":frozen,"train_count":len(x),"train_pixel_sha256":train_hash,"train_label_sha256":label_hash,"torch":torch.__version__,"numpy":np.__version__,"opencv":cv2.__version__,"seed":SEED,"device":"cpu"})
-    loader=DataLoader(TensorDataset(torch.from_numpy(x),torch.from_numpy(y)),batch_size=BATCH,shuffle=True,generator=torch.Generator().manual_seed(SEED),num_workers=0)
-    m=Model()
-    optim=torch.optim.AdamW(m.parameters(),lr=.002,weight_decay=.0001)
+    # Manual deterministic batching avoids DataLoader/thread interactions.
+    # Fixed pilot of first three epochs on original ten-epoch LR schedule.
+    xt=torch.from_numpy(x);yt=torch.from_numpy(y)
+    generator=torch.Generator().manual_seed(SEED)
+    print("Construct model",flush=True)
+    m=Model().to(memory_format=torch.channels_last)
+    print("Construct optimizer",flush=True)
+    optim=torch.optim.AdamW(m.parameters(),lr=.002,weight_decay=.0001,foreach=False)
     scheduler=torch.optim.lr_scheduler.CosineAnnealingLR(optim,T_max=EPOCHS,eta_min=.00025)
     history=[]
-    for epoch in range(EPOCHS):
-        m.train();total=0;correct=0;parts=[0,0,0]
-        for xb,yb in loader:
-            optim.zero_grad(set_to_none=True);out=m(xb.float()/255.)
+    for epoch in range(PILOT_EPOCHS):
+        m.train();total=0;correct=0;parts=[0,0,0];epstart=time.perf_counter()
+        order=torch.randperm(len(x),generator=generator)
+        print("START EPOCH",epoch+1,flush=True)
+        for step,ids in enumerate(order.split(BATCH),1):
+            t=time.perf_counter()
+            xb=xt[ids].float().div_(255.).contiguous(memory_format=torch.channels_last);yb=yt[ids]
+            optim.zero_grad(set_to_none=True);out=m(xb)
             loss=sum(nn.functional.cross_entropy(z,yb[:,i]) for i,z in enumerate(out))
             loss.backward();optim.step()
             total+=float(loss.detach())*len(xb)
             pred=torch.stack([z.argmax(1) for z in out],1)
             correct+=int((pred==yb).all(1).sum())
             for i in range(3):parts[i]+=int((pred[:,i]==yb[:,i]).sum())
+            if step==1 or step%32==0:
+                print("BATCH",epoch+1,step,"seconds",round(time.perf_counter()-t,4),"epoch_elapsed",round(time.perf_counter()-epstart,2),flush=True)
         scheduler.step()
-        entry=dict(epoch=epoch+1,loss=total/len(x),exact=correct/len(x),component=[p/len(x) for p in parts])
-        history.append(entry);dump(ROOT/"history.json",history);print("EPOCH",json.dumps(entry),flush=True)
-    m.eval()
+        entry=dict(epoch=epoch+1,loss=total/len(x),exact=correct/len(x),component=[p/len(x) for p in parts],seconds=time.perf_counter()-epstart)
+        history.append(entry)
+        # Save each completed epoch before doing any test inference.
+        ep=ROOT/f"epoch-{epoch+1:02d}"
+        ep.mkdir(exist_ok=False)
+        np.savez_compressed(ep/"weights.npz",**{k:v.detach().cpu().numpy() for k,v in m.state_dict().items()})
+        # Internal numeric training state. Future resume must verify artifact hash
+        # and use torch.load(weights_only=True), never arbitrary pickle.
+        torch.save({"epoch":epoch+1,"model":m.state_dict(),"optimizer":optim.state_dict(),"scheduler":scheduler.state_dict(),"generator":generator.get_state(),"torch_rng":torch.get_rng_state(),"train_pixel_sha256":train_hash,"train_label_sha256":label_hash,"manifest_sha256":frozen},ep/"resume.pt")
+        dump(ep/"checkpoint.json",{"epoch":epoch+1,"weights_sha256":sha(ep/"weights.npz"),"resume_sha256":sha(ep/"resume.pt"),"manifest_sha256":frozen,"train_pixel_sha256":train_hash,"train_label_sha256":label_hash,"schedule_epochs":EPOCHS,"pilot_epochs":PILOT_EPOCHS})
+        dump(ROOT/"history.json",history);print("EPOCH",json.dumps(entry),flush=True)
+    m=m.to(memory_format=torch.contiguous_format).eval()
     # Portable numeric arrays, not a pickle. Export ONNX for existing app runtime.
     np.savez_compressed(ROOT/"weights.npz",**{k:v.detach().cpu().numpy() for k,v in m.state_dict().items()})
     torch.onnx.export(m,torch.zeros((1,2,S,S)),str(ROOT/"jamo_cnn.onnx"),input_names=["pixels"],output_names=["initial","medial","final"],dynamic_axes={"pixels":{0:"batch"},"initial":{0:"batch"},"medial":{0:"batch"},"final":{0:"batch"}},opset_version=17)
     assert sha(ROOT/"manifest.json")==frozen
-    dump(ROOT/"training_complete.json",{"epochs":EPOCHS,"seconds":time.perf_counter()-start,"parameters":sum(p.numel() for p in m.parameters()),"onnx_sha256":sha(ROOT/"jamo_cnn.onnx"),"onnx_bytes":(ROOT/"jamo_cnn.onnx").stat().st_size,"weights_sha256":sha(ROOT/"weights.npz")})
+    dump(ROOT/"training_complete.json",{"epochs":PILOT_EPOCHS,"schedule_epochs":EPOCHS,"seconds":time.perf_counter()-start,"parameters":sum(p.numel() for p in m.parameters()),"onnx_sha256":sha(ROOT/"jamo_cnn.onnx"),"onnx_bytes":(ROOT/"jamo_cnn.onnx").stat().st_size,"weights_sha256":sha(ROOT/"weights.npz")})
     print("TRAINED", (ROOT/"training_complete.json").read_text(),flush=True)
 def tess_one(r):
     a=Image.open(ROOT/"test"/r["filename"]).convert("L")
@@ -217,7 +243,24 @@ def evaluate():
     assert len(tess_paths)==1
     report={"manifest_sha256":frozen,"onnx_max_abs_difference":diff,"tesseract_version":tess_version,"tesseract_kor_sha256":sha(tess_paths[0]),"summary":{"all":aggregate(results),"flat":aggregate([r for r in results if not r["background"]]),"texture":aggregate([r for r in results if r["background"]]),"confusable":aggregate([r for r in results if r["group"]=="confusable"]),"uniform":aggregate([r for r in results if r["group"]=="uniform"])},"rows":results}
     dump(ROOT/"report.json",report);print("RESULTS",json.dumps(report["summary"],ensure_ascii=False),flush=True)
+def smoke():
+    # Full forward/backward/optimizer path, synthetic tensor only.
+    torch.manual_seed(SEED)
+    m=Model().to(memory_format=torch.channels_last)
+    optim=torch.optim.AdamW(m.parameters(),lr=.002,foreach=False)
+    x=torch.rand((BATCH,2,S,S)).contiguous(memory_format=torch.channels_last)
+    y=torch.stack([torch.randint(k,(BATCH,)) for k in (19,21,28)],1)
+    t=time.perf_counter()
+    for i in range(4):
+        optim.zero_grad(set_to_none=True)
+        loss=sum(nn.functional.cross_entropy(z,y[:,j]) for j,z in enumerate(m(x)))
+        loss.backward();optim.step()
+        assert torch.isfinite(loss)
+        print("SMOKE BATCH",i+1,"elapsed",round(time.perf_counter()-t,3),flush=True)
 if __name__=="__main__":
     import sys
+    torch.set_num_threads(2)
+    torch.set_num_interop_threads(1)
+    cv2.setNumThreads(1)
     selftest()
-    {"generate":generate,"train":train,"evaluate":evaluate}[sys.argv[1]]()
+    {"generate":generate,"train":train,"evaluate":evaluate,"smoke":smoke}[sys.argv[1]]()
