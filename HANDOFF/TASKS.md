@@ -15,7 +15,7 @@
 - **추가 파일:** `app/siman-update-1515.js`, `app/siman-update-1515.html`, `tests/v1515_autoapply.test.cjs`, `RELEASE_NOTES_v1.5.15.md`, `HANDOFF/BASELINE_MANIFEST_v1515.json`
 - **기준선:** `HANDOFF/BASELINE_MANIFEST_v1515.json` (165 blob / 개발 트리 93파일). v1.5.13·v1.5.14 매니페스트는 역사 기록으로 불변 유지.
 - **설치 관리자:** R12 → R13
-- **CI run:** 대기 중
+- **CI run:** `47084064133` (commit `4340761a3c`) — **failure**. 기준선 165 blob PASS, 패키징 PASS, 14개 스위트 PASS 후 `v1514_autoapply.test.cjs`가 라이브 manifest 버전을 1.5.14로 단정해 실패. 단정값을 1.5.15로 수정(픽스처 1.5.7/1.5.14는 유지)하고 재실행.
 - **공개 발행 승인:** CI 통과 시 버전별 릴리스 `siman-v1.5.15`만 발행(prerelease). 고정 Beta `siman-beta`는 v1.5.13 유지.
 - **미완료:** CI 결과 확인, 릴리스 발행, 사용자 실기 확인, 블로그 안내문
 

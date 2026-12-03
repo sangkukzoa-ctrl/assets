@@ -3,8 +3,8 @@
   "repository": "sangkukzoa-ctrl/assets",
   "main_snapshot": "d1a7af4196eb724d9d3327a534f48cbdd17e255c",
   "release_ci_commit": "748fca7a84",
-  "siman_tree": "1e57198ec114b1ead9c1bce21e08179b3f95c2d4",
-  "development_tree": "47137ce0d9094efb8212504861caa352117df19d",
+  "siman_tree": "343a3495125b94295c12bef238ac033a7462d1cb",
+  "development_tree": "6796fb19500983297410cac6b2dd4b33353d6e4c",
   "files": [
     {
       "path": "HANDOFF/production_workflows/siman-bootstrap-source.yml",
@@ -600,7 +600,7 @@
     },
     {
       "path": "siman/development/tests/v1514_autoapply.test.cjs",
-      "git_blob_sha": "b43b249483ca9a161b016476027dac700628aa87",
+      "git_blob_sha": "a31044e0a2f1e9286b95fd47fc6a5355bca309a2",
       "bytes": 8182
     },
     {

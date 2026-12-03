@@ -128,7 +128,7 @@ async function testInstallerNoBlockedPage(){
 (async()=>{
  const manifest=JSON.parse(app('manifest.json'));
  assert.equal(manifest.background.service_worker,'background.js');
- assert.equal(manifest.version,'1.5.14');
+ assert.equal(manifest.version,'1.5.15');
  await testUncachedBootstrap('1.5.7');
  await testUncachedBootstrap('1.5.14');
  await testCommand('1.5.7');

@@ -26,8 +26,8 @@
     "source_tree_v1514": "eb30ad73f50776bf194d7bd4ede4ed891c7780f0",
     "siman_tree_v1514": "6ad6caa9c00279e90084224ede26121a770a2b11",
     "baseline_manifest_v1514": "HANDOFF/BASELINE_MANIFEST_v1514.json",
-    "source_tree_v1515": "47137ce0d9094efb8212504861caa352117df19d",
-    "siman_tree_v1515": "1e57198ec114b1ead9c1bce21e08179b3f95c2d4",
+    "source_tree_v1515": "6796fb19500983297410cac6b2dd4b33353d6e4c",
+    "siman_tree_v1515": "343a3495125b94295c12bef238ac033a7462d1cb",
     "baseline_manifest_v1515": "HANDOFF/BASELINE_MANIFEST_v1515.json"
   },
   "release": {
@@ -250,6 +250,22 @@
       "HANDOFF/BASELINE_MANIFEST_v1515.json"
     ],
     "baseline_manifest": "165 exact Git blobs (93 development files)",
-    "local_verification": "not run in this environment; CI is the first executor"
+    "local_verification": "not run in this environment; CI is the first executor",
+    "ci_attempts": [
+      {
+        "run": 47084064133,
+        "commit": "4340761a3c",
+        "result": "failure",
+        "step": "Node collector, bridge, visited-DOM, 429 and archive regression",
+        "passed_before_failure": "baseline 165 blobs PASS, packaging PASS, 14 suites PASS",
+        "cause": "v1514_autoapply.test.cjs asserted the live manifest version === '1.5.14'",
+        "fix": "assertion updated to '1.5.15' (fixture versions 1.5.7/1.5.14 kept as-is)"
+      },
+      {
+        "run": "pending",
+        "commit": "next",
+        "result": "pending"
+      }
+    ]
   }
 }
