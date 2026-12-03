@@ -1,0 +1,60 @@
+name: ChatLens shared core independent gap recovery
+on:
+  push:
+    branches: [chatlens-common-core-gap-recovery-v1]
+    paths: ['ChatLensOCR/benchmarks/jamo_gap_recovery_v1.py','.github/workflows/chatlens-common-core-gap-recovery-v1.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: '1'
+      OMP_THREAD_LIMIT: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore verified model and line artifacts
+        run: |
+          gh run download 47139743563 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v3-weights --dir v3
+          gh run download 47143026661 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v4-weights --dir v4
+          gh run download 47140060682 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoLineBridge-v1-frozen --dir old-line
+          gh run download 47143026661 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v4-fresh-lines --dir v4-line
+          gh run download 47144444685 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoPixelSegment-v1-frozen --dir pixel-line
+          echo '9573c07c3370f889e8a735f6fb81743f6bf6c36f33278f5e2c1b32795993a69d  v3/jamo_cnn_v3.onnx' | sha256sum -c -
+          echo 'e541d74f78e2d06e36194fde83119289b8b29bd06450e463bee800ed1cfef4b2  v4/jamo_cnn_v4.onnx' | sha256sum -c -
+      - name: Install public offline dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-nanum fonts-unfonts-core fonts-noto-cjk tesseract-ocr tesseract-ocr-kor tesseract-ocr-eng
+          python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install Pillow==11.3.0 numpy==2.2.6 opencv-python-headless==4.12.0.88 fonttools==4.59.0 onnxruntime==1.20.1
+      - name: Run assertions and freeze independent 72 new lines
+        run: |
+          python -m py_compile ChatLensOCR/benchmarks/jamo_gap_recovery_v1.py
+          python -u ChatLensOCR/benchmarks/jamo_gap_recovery_v1.py freeze
+          sha256sum gap-lab/fresh/manifest.json > gap.sha
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChatLensOCR-JamoGapRecovery-v1-frozen
+          path: gap-lab/fresh/
+          retention-days: 90
+          if-no-files-found: error
+      - name: Compare 288 full lines and separate injected omission controls
+        run: python -u ChatLensOCR/benchmarks/jamo_gap_recovery_v1.py evaluate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChatLensOCR-JamoGapRecovery-v1-evaluation
+          path: |
+            gap-lab/report.json
+            gap.sha
+          if-no-files-found: warn
+          retention-days: 90
