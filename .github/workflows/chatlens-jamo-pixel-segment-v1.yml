@@ -1,0 +1,63 @@
+name: ChatLens OCR independent pixel glyph segmentation v1
+on:
+  push:
+    branches: [chatlens-jamo-pixel-segment-v1]
+    paths: ['ChatLensOCR/benchmarks/jamo_pixel_segment_v1.py','.github/workflows/chatlens-jamo-pixel-segment-v1.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: '1'
+      OMP_THREAD_LIMIT: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore V3 and frozen line cohorts
+        run: |
+          gh run download 47139743563 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v3-weights --dir v3
+          gh run download 47140060682 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoLineBridge-v1-frozen --dir old-line
+          gh run download 47140060682 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoLineBridge-v1-evaluation --dir old-eval
+          gh run download 47143026661 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v4-fresh-lines --dir v4-line
+          if [ ! -f old-eval/line-lab/report.json ]; then
+            test -f old-eval/report.json
+            mkdir -p old-eval/line-lab
+            cp old-eval/report.json old-eval/line-lab/report.json
+          fi
+          echo '9573c07c3370f889e8a735f6fb81743f6bf6c36f33278f5e2c1b32795993a69d  v3/jamo_cnn_v3.onnx' | sha256sum -c -
+      - name: Install pinned offline research dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-nanum fonts-unfonts-core fonts-noto-cjk tesseract-ocr tesseract-ocr-kor tesseract-ocr-eng
+          python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install Pillow==11.3.0 numpy==2.2.6 opencv-python-headless==4.12.0.88 fonttools==4.59.0 onnxruntime==1.20.1
+      - name: Run pixel segmentation tests and freeze new line set
+        run: |
+          python -m py_compile ChatLensOCR/benchmarks/jamo_pixel_segment_v1.py
+          python -u ChatLensOCR/benchmarks/jamo_pixel_segment_v1.py freeze
+          sha256sum pixel-lab/fresh/manifest.json > pixel.sha
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChatLensOCR-JamoPixelSegment-v1-frozen
+          path: pixel-lab/fresh/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Compare independent pixel boxes against native OCR on 216 lines
+        run: python -u ChatLensOCR/benchmarks/jamo_pixel_segment_v1.py evaluate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChatLensOCR-JamoPixelSegment-v1-evaluation
+          path: |
+            pixel-lab/report.json
+            pixel.sha
+          if-no-files-found: warn
+          retention-days: 90
