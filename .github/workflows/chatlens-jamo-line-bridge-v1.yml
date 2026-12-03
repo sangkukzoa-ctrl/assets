@@ -1,0 +1,55 @@
+name: ChatLens OCR JamoCNN v2 full line bridge diagnostic
+on:
+  push:
+    branches: [chatlens-jamo-line-bridge-v1]
+    paths: ['ChatLensOCR/benchmarks/jamo_line_bridge_v1.py','.github/workflows/chatlens-jamo-line-bridge-v1.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  study:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: '1'
+      OMP_THREAD_LIMIT: '1'
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore verified V2 model
+        run: |
+          gh run download 47127329036 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoCNN-v2-weights --dir v2
+          echo '4ae84dc2c4cedd092ac0c9f7b31d7d259e245a0e58213f429f9859e6f5adedd9  v2/jamo_cnn_v2.onnx' | sha256sum -c -
+      - name: Install offline dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-nanum fonts-unfonts-core fonts-noto-cjk tesseract-ocr tesseract-ocr-kor tesseract-ocr-eng
+          python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install Pillow==11.3.0 numpy==2.2.6 opencv-python-headless==4.12.0.88 fonttools==4.59.0 onnxruntime==1.20.1
+      - name: Freeze synthetic full line corpus before OCR
+        run: |
+          python -m py_compile ChatLensOCR/benchmarks/jamo_line_bridge_v1.py
+          python ChatLensOCR/benchmarks/jamo_line_bridge_v1.py freeze
+          sha256sum line-lab/manifest.json > line.sha
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChatLensOCR-JamoLineBridge-v1-frozen
+          path: line-lab/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Compare 216 real OCR calls and V2 native box rereads
+        run: python -u ChatLensOCR/benchmarks/jamo_line_bridge_v1.py evaluate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChatLensOCR-JamoLineBridge-v1-evaluation
+          path: |
+            line-lab/*.json
+            line.sha
+          retention-days: 90
+          if-no-files-found: warn
