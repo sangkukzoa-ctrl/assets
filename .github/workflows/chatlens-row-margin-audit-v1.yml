@@ -1,0 +1,77 @@
+name: ChatLens shared-core visual-domain retry and margin audit
+on:
+  push:
+    branches: [chatlens-row-margin-audit-v1]
+    paths: ['ChatLensOCR/benchmarks/row_margin_audit_v1.py','.github/workflows/chatlens-row-margin-audit-v1.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  research:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: '1'
+      OMP_THREAD_LIMIT: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore exact frozen public inputs
+        run: |
+          gh run download 47146233151 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoGapRecovery-v1-frozen --dir old
+          gh run download 47172691637 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-AdaptiveRowScale-v1-frozen --dir scale-old
+          echo 'a3829a1f461b85601a9a946413b7bbdc0f36bcc12cdeb895114ba1c2510d33e7  old/manifest.json' | sha256sum -c -
+          echo 'cfb797f5b38e3d2d10aecbd3f473b6559d931abbe584f1bb5030077cc22a1fe0  scale-old/manifest.json' | sha256sum -c -
+      - name: Bounded package install with retry and diagnostics
+        timeout-minutes: 12
+        run: |
+          set -euxo pipefail
+          for attempt in 1 2; do
+            if timeout 150s sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq; then break; fi
+            test "$attempt" != 2
+          done
+          for attempt in 1 2; do
+            if timeout 150s sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y fonts-nanum fonts-unfonts-core fonts-noto-cjk tesseract-ocr tesseract-ocr-kor tesseract-ocr-eng; then break; fi
+            test "$attempt" != 2
+          done
+          timeout 120s python -m pip install --timeout 20 --retries 2 Pillow==11.3.0 numpy==2.2.6 opencv-python-headless==4.12.0.88
+          tesseract --version
+          tesseract --list-langs
+      - name: Run previously interrupted domain assertions and freeze 72 new rows
+        run: |
+          python -m py_compile ChatLensOCR/benchmarks/visual_domain_profile_v1.py ChatLensOCR/benchmarks/row_margin_audit_v1.py
+          python -u ChatLensOCR/benchmarks/visual_domain_profile_v1.py freeze
+          sha256sum visual-domain-lab/manifest.json > domain.sha
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChatLensOCR-VisualDomain-v1-frozen
+          path: visual-domain-lab/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Complete previous 144-row domain experiment
+        run: python -u ChatLensOCR/benchmarks/visual_domain_profile_v1.py evaluate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChatLensOCR-VisualDomain-v1-evaluation
+          path: |
+            visual-domain-lab/report.json
+            domain.sha
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Independent margin experiment on three frozen cohorts
+        if: success() || failure()
+        run: python -u ChatLensOCR/benchmarks/row_margin_audit_v1.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChatLensOCR-RowMarginAudit-v1-evaluation
+          path: margin-lab/report.json
+          if-no-files-found: warn
+          retention-days: 90
