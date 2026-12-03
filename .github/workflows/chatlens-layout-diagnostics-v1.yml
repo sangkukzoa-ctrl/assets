@@ -1,0 +1,69 @@
+name: ChatLens OCR independent layout diagnostics v1
+on:
+  push:
+    branches: [chatlens-layout-diagnostics-v1]
+    paths:
+      - 'ChatLensOCR/benchmarks/layout_diagnostics_v1.py'
+      - '.github/workflows/chatlens-layout-diagnostics-v1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: chatlens-layout-diagnostics
+  cancel-in-progress: false
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install diagnostic dependencies
+        run: |
+          python -m pip install Pillow==11.3.0 numpy==2.2.6 opencv-python-headless==4.12.0.88
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
+      - name: Freeze synthetic corpus and test geometric gate before any OCR
+        run: |
+          python -m py_compile ChatLensOCR/benchmarks/layout_diagnostics_v1.py
+          if ($LASTEXITCODE -ne 0) { throw 'Syntax gate failed' }
+          python ChatLensOCR/benchmarks/layout_diagnostics_v1.py generate
+          if ($LASTEXITCODE -ne 0) { throw 'Generation failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChatLensOCR-LayoutDiagnostics-v1-frozen
+          path: layout-lab/
+          retention-days: 90
+          if-no-files-found: error
+      - name: Install Windows OCR engine and Korean language models
+        run: |
+          choco install tesseract -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'Tesseract install failed' }
+          $data=Join-Path $env:ProgramFiles 'Tesseract-OCR/tessdata'
+          foreach ($lang in @('kor','eng')) {
+            Invoke-WebRequest -Uri "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/$lang.traineddata" -OutFile (Join-Path $data "$lang.traineddata")
+          }
+      - name: Execute 108 actual OCR calls; compare PSM 6 and 11 without GT selection
+        run: |
+          $exe=Join-Path $env:ProgramFiles 'Tesseract-OCR/tesseract.exe'
+          $data=Join-Path $env:ProgramFiles 'Tesseract-OCR/tessdata'
+          python ChatLensOCR/benchmarks/layout_diagnostics_v1.py evaluate "$exe" "$data"
+          if ($LASTEXITCODE -ne 0) { throw 'Diagnostic evaluation failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChatLensOCR-LayoutDiagnostics-v1-results
+          path: |
+            layout-lab/manifest.json
+            layout-lab/provenance.json
+            layout-lab/partial-results.json
+            layout-lab/report.json
+          retention-days: 90
+          if-no-files-found: warn
