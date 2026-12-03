@@ -26,7 +26,9 @@
     "baseline_manifest_v1514": "HANDOFF/BASELINE_MANIFEST_v1514.json",
     "source_tree_v1515": "6796fb19500983297410cac6b2dd4b33353d6e4c",
     "siman_tree_v1515": "343a3495125b94295c12bef238ac033a7462d1cb",
-    "baseline_manifest_v1515": "HANDOFF/BASELINE_MANIFEST_v1515.json"
+    "baseline_manifest_v1515": "HANDOFF/BASELINE_MANIFEST_v1515.json",
+    "main_head_observed_20261203": "bffe5dd8c36cd02a7b19f14f262b1b74b044bc72",
+    "main_head_note": "main advanced from d1a7af4 to bffe5dd8 on 2026-11-30 by unrelated ChatLens QA-gate commits in the shared assets repo. Siman did not commit to main in this session."
   },
   "release": {
     "version": "1.5.15",
@@ -341,6 +343,6 @@
     ],
     "cdn_note": "GitHub release CDN served stale bytes for ~1 minute after overwrite; Cache-Control: no-cache returned the new asset immediately and plain requests have served the new bytes since.",
     "auto_update_channel": "none; SimanSetup.cs has no network update check, so publishing does not push to existing users",
-    "main_untouched": "d1a7af4196eb724d9d3327a534f48cbdd17e255c"
+    "main_untouched": "Siman made no commit to main. main head observed 2026-12-03 = bffe5dd8c36cd02a7b19f14f262b1b74b044bc72 (advanced 2026-11-30 by unrelated ChatLens commits, not by Siman)."
   }
 }
