@@ -1,0 +1,78 @@
+name: ChatLens offline row audit portable verification
+on:
+  push:
+    branches: [chatlens-offline-row-audit-v1]
+    paths: ['ChatLensOCR/benchmarks/offline_row_audit_v1.py','.github/workflows/chatlens-offline-row-audit-v1.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  portable:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      OMP_THREAD_LIMIT: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore public fixture
+        shell: bash
+        run: |
+          gh run download 47177157441 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-VisualDomain-v1-frozen --dir fixture
+          python -c "import hashlib,pathlib;assert hashlib.sha256(pathlib.Path('fixture/manifest.json').read_bytes()).hexdigest()=='d5ef2875f763fae4e92d3ffa9091d5c5f880a12fb1aec470c7eecc0d863b6d60'"
+      - name: Python environment
+        run: python -m pip install --timeout 20 --retries 2 Pillow==11.3.0 numpy==2.2.6 opencv-python-headless==4.12.0.88
+      - name: Linux engine
+        if: runner.os == 'Linux'
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 update -qq
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 install -y tesseract-ocr tesseract-ocr-kor tesseract-ocr-eng
+          echo "AUDIT_EXE=$(command -v tesseract)" >> "$GITHUB_ENV"
+          echo "AUDIT_DATA=$(dirname "$(find /usr/share/tesseract-ocr -name kor.traineddata -print -quit)")" >> "$GITHUB_ENV"
+      - name: Windows engine
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          choco install tesseract -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "Tesseract install failed" }
+          $exe = Join-Path $env:ProgramFiles 'Tesseract-OCR/tesseract.exe'
+          $data = Join-Path $env:ProgramFiles 'Tesseract-OCR/tessdata'
+          Invoke-WebRequest -TimeoutSec 90 -Uri 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/kor.traineddata' -OutFile (Join-Path $data 'kor.traineddata')
+          Invoke-WebRequest -TimeoutSec 90 -Uri 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/eng.traineddata' -OutFile (Join-Path $data 'eng.traineddata')
+          "AUDIT_EXE=$exe" >> $env:GITHUB_ENV
+          "AUDIT_DATA=$data" >> $env:GITHUB_ENV
+      - name: Manifest tests and interrupted/resumed recognition
+        shell: bash
+        run: |
+          set -euo pipefail
+          script=ChatLensOCR/benchmarks/offline_row_audit_v1.py
+          python -m py_compile "$script"
+          python -u "$script" fixture --source fixture --dest inputs
+          python -u "$script" recognize --manifest inputs/geometry.json --root fixture/images --exe "$AUDIT_EXE" --tessdata "$AUDIT_DATA" --output audit --limit 8
+          python -u "$script" recognize --manifest inputs/geometry.json --root fixture/images --exe "$AUDIT_EXE" --tessdata "$AUDIT_DATA" --output audit
+          python -u "$script" recognize --manifest inputs/geometry.json --root fixture/images --exe "$AUDIT_EXE" --tessdata "$AUDIT_DATA" --output audit
+          python -u "$script" score --manifest inputs/geometry.json --reference inputs/reference.json --output audit --report report.json
+          python -c "import json; p=json.load(open('report.json',encoding='utf-8'));assert p['summary']['all']['rows']==72"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChatLensOCR-OfflineRowAudit-v1-${{ runner.os }}
+          path: |
+            audit/
+            inputs/
+            report.json
+          if-no-files-found: warn
+          retention-days: 90
