@@ -138,7 +138,10 @@ async function renderReader(focusIndex,showAll){const view=$('readerContent');vi
  for(const m of list){const div=document.createElement('div');div.className='turn'+(m.index===focusIndex?' focus':'');
   const who=document.createElement('div');who.className='who';who.textContent=label(m.role)+' · 메시지 '+(Number(m.index)+1);
   const body=document.createElement('div');body.className='body';
-  highlightRanges(body,m.text,lastQ?SimanCore.matchRanges(m.text,lastQ,lastOpts):[]);
+  // v1.5.16: the reader shows the flattened sentence, and the highlight offsets
+  // are computed on that same string so marks land on the words the user sees.
+  const plain=SimanCore.plainOf(m);
+  highlightRanges(body,plain,lastQ?SimanCore.matchRanges(plain,lastQ,lastOpts):[]);
   div.append(who,body);view.append(div)}
  if(!showAll&&all.length>list.length){const btn=document.createElement('button');btn.className='showAllTurns';
   btn.textContent='이 대화 전체 보기 ('+all.length+'개 메시지)';
@@ -149,10 +152,10 @@ async function select(row){if(!row)return;selected=row;record=cache.get(row.key)
  for(const id of ['copyMessage','copyChat','openOriginal'])$(id).disabled=false;
  [...$('hits').querySelectorAll('.hit')].forEach(div=>div.classList.toggle('selected',div.dataset.key===String(row.key)&&Number(div.dataset.index)===Number(row.index)));}
 async function copy(value){try{await navigator.clipboard.writeText(value);toast('복사했습니다.')}catch(e){toast('클립보드 복사 실패: '+e.message)}}
-const formatted=m=>`${label(m.role)} (#${Number(m.index)+1})\n${m.text||''}`;
+const formatted=m=>`${label(m.role)} (#${Number(m.index)+1})\n${SimanCore.plainOf(m)}`;
 $('copyDiagnostics').onclick=async()=>{
  try{const s=await SimanStore.getStatus(),cats=await SimanStore.getCatalogs();const out=[];
- out.push('심안 v1.5.15 · 수집 진단 (원문 및 로그인 정보 미포함)',new Date().toISOString());
+ out.push('심안 v1.5.16 · 수집 진단 (원문 및 로그인 정보 미포함)',new Date().toISOString());
  for(const p of Object.keys(PROVIDERS)){const c=cats[p]||{};const statuses={};for(const x of Object.values(c))statuses[x.status||'pending']=(statuses[x.status||'pending']||0)+1;
  out.push(`${PROVIDERS[p]}: 발견 ${Object.keys(c).length}, ${JSON.stringify(statuses)}`);}
  for(const [p,v] of Object.entries(s.active||{}))out.push(`${p} 진행: ${v.stage||''} · 처리 ${v.done||0}/${v.total||0} · 429 재개 ${v.retryAt?new Date(v.retryAt).toISOString():'-'}`);
@@ -164,7 +167,7 @@ $('saveDebug').onclick=async()=>{
  const button=$('saveDebug');button.disabled=true;
  try{
   const state=await SimanStore.getStatus(),cats=await SimanStore.getCatalogs(),logs=await SimanStore.getDebug();
-  const lines=['심안(心眼) v1.5.15 상세 디버그 로그',
+  const lines=['심안(心眼) v1.5.16 상세 디버그 로그',
     '생성: '+new Date().toISOString(),
     '브라우저: '+navigator.userAgent.replace(/\d{3,}/g,'[숫자]'),
     '확장 컨텍스트 정상: '+Boolean(chrome.runtime?.id),
