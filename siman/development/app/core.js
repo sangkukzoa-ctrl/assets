@@ -175,12 +175,16 @@ function flattenProse(s){
  return changed?tidyProse(out):s;
 }
 function plainText(raw){
- const s=String(raw??'');
- if(!s||s.indexOf('<')<0||!COMPONENT_HINT.test(s))return s;
- const body=s.replace(REMINDER_BLOCK,'');
+ let s=String(raw??'');
+ if(!s||s.indexOf('<')<0)return s;
+ // The platform reminder is not conversation content, so it goes before the
+ // component test: a message that carries only a reminder has no layout tag to
+ // hint at, and used to slip through with the reminder intact.
+ if(/system_reminder/i.test(s))s=s.replace(REMINDER_BLOCK,'');
+ if(!COMPONENT_HINT.test(s))return s;
  let out='',last=0,m;CODE_SPAN.lastIndex=0;
- while((m=CODE_SPAN.exec(body))){out+=flattenProse(body.slice(last,m.index))+m[0];last=m.index+m[0].length}
- out+=flattenProse(body.slice(last));
+ while((m=CODE_SPAN.exec(s))){out+=flattenProse(s.slice(last,m.index))+m[0];last=m.index+m[0].length}
+ out+=flattenProse(s.slice(last));
  return out;
 }
 // Flattening is memoised per message object, so one search or one reader pass
@@ -203,7 +207,7 @@ function plainOf(m){
    matching, plus optional one-edit fuzzy matching. */
 const HANGUL_FIRST=['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
 const JAMO_ONLY=/^[\u3131-\u318E]+$/;
-const SEARCH_DEFAULTS={mode:'and',ignoreSpace:true,fuzzy:false,initial:false,regex:false,limit:400,perConversation:5,around:90};
+const SEARCH_DEFAULTS={mode:'and',ignoreSpace:true,fuzzy:false,initial:false,regex:false,exactOnly:false,limit:400,perConversation:5,around:90};
 const PROBE_CACHE=new WeakMap();
 
 function normOf(raw){return String(raw??'').normalize('NFKC').toLocaleLowerCase()}
@@ -248,11 +252,42 @@ function normToRawMap(p){
 function toRaw(p,a,b,ignoreSpace){
  const m=compactMap(p,ignoreSpace);
  const na=m[Math.max(0,Math.min(a,m.length-1))],nb=m[Math.max(0,Math.min(b,m.length-1))];
- if(p.norm.length===p.raw.length)return [na,nb];
- const r=normToRawMap(p);
- const s=r.start[Math.max(0,Math.min(na,r.start.length-1))]??0;
- const e=r.end[Math.max(0,Math.min(nb-1,r.end.length-1))]??p.raw.length;
- return [s,Math.max(s,e)];
+ let s,e;
+ if(p.norm.length===p.raw.length){s=na;e=nb}
+ else{
+  const r=normToRawMap(p);
+  s=r.start[Math.max(0,Math.min(na,r.start.length-1))]??0;
+  e=r.end[Math.max(0,Math.min(nb-1,r.end.length-1))]??p.raw.length;
+  if(e<s)e=s;
+ }
+ // Whitespace-insensitive matching ends a hit on the next non-space character,
+ // so the range used to swallow the line break that followed the word and the
+ // highlight bled past it. A match never ends on whitespace.
+ while(e>s&&/\s/.test(p.raw[e-1]))e--;
+ return [s,e];
+}
+/* v1.5.16 ranking. Two signals decide which conversation answers the query.
+   (1) Where a hit lands: "준법" inside "기준법" is not the word 준법, so a hit
+   that touches a word edge on both sides outranks one buried inside a longer
+   word. Korean particles attach without a space, so this is a ranking weight,
+   never a filter.
+   (2) Whether the words are together: "준법 정신" typed as one thought must beat
+   a message where 준법 and 정신 happen to appear far apart. */
+const WORD_CHAR=/[0-9a-z\uac00-\ud7a3\u3131-\u318e]/;
+function isWordChar(ch){return !!ch&&WORD_CHAR.test(ch)}
+function boundaryQuality(p,a,b,ignoreSpace){
+ const n=ensureNorm(p);
+ let s=a,e=b;
+ if(ignoreSpace){const m=compactMap(p,true);s=m[Math.max(0,Math.min(a,m.length-1))];e=m[Math.max(0,Math.min(b,m.length-1))]}
+ const left=s<=0||!isWordChar(n[s-1]);
+ const right=e>=n.length||!isWordChar(n[e]);
+ return (left?1:0)+(right?1:0);
+}
+function phraseHit(text,tokens){
+ if(tokens.length<2)return false;
+ for(const t of tokens)if(t.initial||t.regex||t.wildcard)return false;
+ const joined=tokens.map(t=>t.text).join('');
+ return !!joined&&text.indexOf(joined)>=0;
 }
 function wildcardRegExp(token){
  const parts=String(token).split('*').map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
@@ -366,7 +401,7 @@ function matchText(raw,parsed,opts,key){
  const p=probeFor(key,raw);
  const base=ensureCompact(p,opts.ignoreSpace);
  let ini=null;
- let score=0,matched=0,positive=0;const all=[];
+ let score=0,matched=0,positive=0,quality=2;const all=[],pos=[];
  for(const tk of parsed.tokens){
   if(!tk.neg)positive++;
   let space=base;
@@ -375,11 +410,27 @@ function matchText(raw,parsed,opts,key){
   if(tk.neg){if(hits.length)return null;continue}
   if(!hits.length){if(opts.mode==='or')continue;return null}
   matched++;score+=10+Math.min(hits.length,5);
-  for(const h of hits.slice(0,8))all.push(toRaw(p,h[0],h[1],opts.ignoreSpace));
+  // A quoted phrase, a wildcard, a regex and an initial-consonant probe are
+  // explicit requests for that exact shape, so their word edges are not scored.
+  const literal=!tk.initial&&!tk.regex&&!tk.wildcard&&!tk.quoted;
+  let best=literal?0:2;
+  for(let i=0;i<hits.length;i++){
+   if(literal)best=Math.max(best,boundaryQuality(p,hits[i][0],hits[i][1],opts.ignoreSpace));
+   if(i<8)all.push(toRaw(p,hits[i][0],hits[i][1],opts.ignoreSpace));
+  }
+  if(literal)quality=Math.min(quality,best);
+  score+=best*3;
+  pos.push(tk);
  }
  if(!matched)return null;
  if(opts.mode==='or'&&matched===positive)score+=8;
- return {score,ranges:mergeRanges(all),matched};
+ const phrase=phraseHit(base,pos);
+ if(phrase)score+=25;
+ // "구문 일치만" is a filter, not a hint: once the reader types two words they
+ // mean the words together, so a message where the words sit far apart is not
+ // an answer. A single word has no phrase to require, so the filter is inert.
+ if(opts.exactOnly&&pos.length>1&&!phrase)return null;
+ return {score,ranges:mergeRanges(all),matched,quality,phrase};
 }
 function makeSnippet(text,ranges,around){
  const s=String(text??'');
@@ -429,13 +480,13 @@ function search(records,query,filters,options){
    if(!res)continue;
    // v1.5.15: keep only the match position here. Preview text is built after sorting
    // and truncation, so rows that are never displayed allocate no snippet strings.
-   rows.push({key:r.key,provider:r.provider,title:r.title,projectName:r.projectName||'',index:m.index,role:m.role,uid:m.uid,score:res.score,text:plainOf(m),ranges:res.ranges});
+   rows.push({key:r.key,provider:r.provider,title:r.title,projectName:r.projectName||'',index:m.index,role:m.role,uid:m.uid,score:res.score,text:plainOf(m),ranges:res.ranges,phrase:res.phrase,matched:res.matched});
   }
   if(!titleRes&&!rows.length)continue;
   rows.sort((a,b)=>b.score-a.score||a.index-b.index);
   const shown=rows.slice(0,opts.perConversation).map(x=>{
    const sn=makeSnippet(x.text,x.ranges,opts.around);
-   return {key:x.key,provider:x.provider,title:x.title,projectName:x.projectName,index:x.index,role:x.role,uid:x.uid,score:x.score,snippet:sn.text,snippetRanges:sn.ranges};
+   return {key:x.key,provider:x.provider,title:x.title,projectName:x.projectName,index:x.index,role:x.role,uid:x.uid,score:x.score,snippet:sn.text,snippetRanges:sn.ranges,phrase:x.phrase,matched:x.matched};
   });
   const groupScore=(titleRes?60+titleRes.score:0)+rows.reduce((s,x)=>s+Math.min(x.score,40),0)+Math.min(rows.length,10)*3;
   groups.push({key:r.key,provider:r.provider,title:r.title,projectName:r.projectName||'',url:r.url||'',updated:r.updated||'',complete:!!r.complete,

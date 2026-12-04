@@ -74,8 +74,10 @@ assert.equal(r.groups.length,1,'flattened text must be searchable');
 const row=r.groups[0].rows[0];
 assert.ok(row.snippet.includes('최우선 후보'));
 assert.ok(!row.snippet.includes('<badge'),'snippet must not show markup');
+// Two words are two marks: the space between them belongs to neither match, and
+// a range must never carry the line break that follows the word.
 const marked=Array.from(row.snippetRanges,x=>row.snippet.slice(x[0],x[1]));
-assert.ok(marked.length&&marked.every(x=>x==='최우선 후보'),'snippet ranges must land on the flattened words: '+JSON.stringify(marked));
+assert.equal(marked.join(' '),'최우선 후보','snippet ranges must land on the flattened words: '+JSON.stringify(marked));
 
 // 10. the reader and the copy path both use the flattened text
 const ui=app('search.js');

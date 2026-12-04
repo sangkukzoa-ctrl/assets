@@ -79,12 +79,19 @@ function highlightRanges(node,text,ranges){const s=String(text??'');node.replace
 function searchOptions(){return {mode:$('searchMode')?.value==='or'?'or':'and',
  ignoreSpace:$('optSpace')?!!$('optSpace').checked:true,
  fuzzy:$('optFuzzy')?!!$('optFuzzy').checked:false,
+ exactOnly:$('optExact')?!!$('optExact').checked:false,
  perConversation:10,limit:100}}
 function rowNode(row){const div=document.createElement('div');div.className='hit';div.setAttribute('role','button');div.tabIndex=0;
  div.dataset.key=String(row.key);div.dataset.index=String(row.index);
  const heading=document.createElement('div');heading.className='heading';
  const who=document.createElement('span');who.className='who';who.textContent=label(row.role)+' · 메시지 '+(Number(row.index)+1);
  heading.append(who);
+ // v1.5.16: say out loud whether the words were found together or apart, so a
+ // scattered hit is never mistaken for the sentence the reader remembers.
+ if(Number(row.matched)>1){const b=document.createElement('span');b.className='badge '+(row.phrase?'phrase':'partial');
+  b.textContent=row.phrase?'구문 일치':'부분 일치';
+  b.title=row.phrase?'검색어가 붙어 있는 그대로 일치했습니다.':'검색어의 각 단어가 서로 떨어져 일치했습니다.';
+  heading.append(b)}
  const summary=document.createElement('div');summary.className='excerpt';
  highlightRanges(summary,row.snippet,row.snippetRanges);
  div.append(heading,summary);

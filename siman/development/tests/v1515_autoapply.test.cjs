@@ -1,6 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const app=p=>fs.readFileSync(path.join(__dirname,'../app',p),'utf8');
+const cmpVersion=(a,b)=>{const x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d<0?-1:1}return 0};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const TOKEN='0123456789abcdef0123456789abcdef';
 const EXT_ID='abcdefabcdefabcdefabcdefabcdefab';
@@ -128,7 +129,9 @@ async function testInstallerNoBlockedPage(){
 (async()=>{
  const manifest=JSON.parse(app('manifest.json'));
  assert.equal(manifest.background.service_worker,'background.js');
- assert.equal(manifest.version,'1.5.15');
+ // The shipped manifest must not fall behind the version this suite covers.
+ // A hardcoded equality broke on every release bump without proving anything more.
+ assert.ok(cmpVersion(manifest.version,'1.5.15')>=0,'manifest version must be at least 1.5.15: '+manifest.version);
  await testUncachedBootstrap('1.5.7');
  await testUncachedBootstrap('1.5.15');
  await testCommand('1.5.7');

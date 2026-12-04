@@ -25,6 +25,8 @@
 .groupHead:hover{background:#1b2839}
 .groupTitle{color:#e8f0ff;font-weight:700;font-size:14px;display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
 .groupTitle .badge{flex:0 0 auto;font-size:10px;font-weight:600;color:#0d1626;background:#8fb4ff;border-radius:5px;padding:1px 6px}
+.badge.phrase{background:#8fd9a8}
+.badge.partial{background:#e8c07d}
 .groupMeta{color:#8296b5;font-size:11px;margin-top:5px}
 .groupRows{padding:2px 8px 4px}
 .group .hit{margin:6px 0;background:#131d2c}
