@@ -87,6 +87,114 @@ function geminiImport(data,filename=''){
 }
 function parseImport(data,filename=''){
  const gemini=geminiImport(data,filename);if(gemini.length)return gemini;let files=[];if(Array.isArray(data)){for(const x of data){let c=x?.mapping?chatgpt(x):x?.chat_messages?claude(x):x?.deploymentConversationId?chatllm(x):null;if(c&&c.messages.length)files.push(c)}}else if(typeof data==='object'&&data){let arr=data.conversations||data.chats||data.items||data.data;if(Array.isArray(arr))files=parseImport(arr,filename);else{const c=data.mapping?chatgpt(data):data.chat_messages?claude(data):data.deploymentConversationId?chatllm(data):null;if(c?.messages.length)files.push(c)}}return files}
+/* ===== Rich-component flattening (v1.5.16) =====
+   ChatLLM returns an assistant message as the markdown it renders, and that
+   markdown embeds ChatLLM's own layout components (<box>, <row>, <Entity/>,
+   <Cite/>, <Link/> ...). An archive built from the API therefore stores those
+   tags verbatim, so the reader showed raw markup instead of the sentence the
+   user actually read. plainText() rewrites a component into the words a reader
+   saw, and leaves fenced or inline code untouched so real markup inside a
+   conversation survives. Stored records are never rewritten: flattening runs
+   when a record is searched or displayed, which also repairs older archives. */
+const COMPONENT_KEEP=new Set(['box','row','column','col','stack','grid','card','group','section','frame','text','badge','label','caption','note','callout','tabs','tab','accordion','panel','steps','step','list','item','quote','heading','title']);
+const COMPONENT_DROP=new Set(['divider','spacer','AsyncImage','Image','Video','Chart','Icon','Avatar','Spinner','Skeleton','Progress','Cite','Ref','Footnote']);
+const COMPONENT_SUB={Entity:'value',Link:'title'};
+const COMPONENT_HINT=new RegExp('</?(?:'+[...COMPONENT_KEEP,...COMPONENT_DROP,...Object.keys(COMPONENT_SUB)].join('|')+')(?=[\\s/>])');
+const CODE_SPAN=/```[\s\S]*?```|`[^`\n]*`/g;
+const REMINDER_BLOCK=/<system_reminder\b[^>]*>[\s\S]*?<\/system_reminder>/gi;
+const CLOSE_TAG=/<\/\s*([A-Za-z0-9_.:-]+)\s*>/y;
+const TAG_CHAR=/[A-Za-z0-9_.:-]/;
+function readClose(s,i){CLOSE_TAG.lastIndex=i;const m=CLOSE_TAG.exec(s);return m?{name:m[1],end:CLOSE_TAG.lastIndex}:null}
+// Reads one opening tag with a real scanner, so an attribute value that contains
+// '>' or '/>' (a URL, an array of citation refs) never ends the tag early.
+function readOpen(s,i){
+ let j=i+1;const ns=j;
+ while(j<s.length&&TAG_CHAR.test(s[j]))j++;
+ const name=s.slice(ns,j);
+ if(!name)return null;
+ const attrs={};
+ while(j<s.length){
+  while(j<s.length&&/\s/.test(s[j]))j++;
+  if(j>=s.length)return null;
+  if(s[j]==='>')return {name,attrs,selfClose:false,end:j+1};
+  if(s[j]==='/'&&s[j+1]==='>')return {name,attrs,selfClose:true,end:j+2};
+  const an=j;
+  while(j<s.length&&!/[\s=>/]/.test(s[j]))j++;
+  const key=s.slice(an,j);
+  if(!key){j++;continue}
+  while(j<s.length&&/\s/.test(s[j]))j++;
+  if(s[j]!=='='){attrs[key]=true;continue}
+  j++;
+  while(j<s.length&&/\s/.test(s[j]))j++;
+  if(s[j]==='"'||s[j]==="'"){
+   const q=s[j];j++;const vs=j;
+   while(j<s.length&&s[j]!==q)j++;
+   attrs[key]=s.slice(vs,j);j++;
+  }else if(s[j]==='{'){
+   let depth=0;const vs=j;
+   while(j<s.length){
+    const c=s[j];
+    if(c==='"'||c==="'"){const q=c;j++;while(j<s.length&&s[j]!==q)j++;j++;continue}
+    if(c==='{')depth++;
+    else if(c==='}'){depth--;if(!depth){j++;break}}
+    j++;
+   }
+   attrs[key]=s.slice(vs+1,Math.max(vs+1,j-1));
+  }else{
+   const vs=j;
+   while(j<s.length&&!/[\s>]/.test(s[j]))j++;
+   attrs[key]=s.slice(vs,j);
+  }
+ }
+ return null;
+}
+function tidyProse(s){return s.replace(/^[ \t]+/gm,'').replace(/[ \t]+$/gm,'').replace(/\n{3,}/g,'\n\n').trim()}
+function flattenProse(s){
+ if(s.indexOf('<')<0)return s;
+ let out='',i=0,changed=false;
+ while(i<s.length){
+  const lt=s.indexOf('<',i);
+  if(lt<0){out+=s.slice(i);break}
+  out+=s.slice(i,lt);
+  if(s[lt+1]==='/'){
+   const c=readClose(s,lt);
+   if(c&&(COMPONENT_KEEP.has(c.name)||COMPONENT_DROP.has(c.name)||COMPONENT_SUB[c.name])){i=c.end;changed=true;continue}
+   out+='<';i=lt+1;continue;
+  }
+  const t=readOpen(s,lt);
+  if(!t||!(COMPONENT_KEEP.has(t.name)||COMPONENT_DROP.has(t.name)||COMPONENT_SUB[t.name])){out+='<';i=lt+1;continue}
+  changed=true;
+  // A self-closing Entity/Link carries its label in an attribute; a paired one
+  // carries it as inner text, which the walk keeps anyway.
+  if(COMPONENT_SUB[t.name]&&t.selfClose){
+   const v=t.attrs[COMPONENT_SUB[t.name]];
+   out+=typeof v==='string'?v:(t.name==='Link'&&typeof t.attrs.url==='string'?t.attrs.url:'');
+  }
+  i=t.end;
+ }
+ return changed?tidyProse(out):s;
+}
+function plainText(raw){
+ const s=String(raw??'');
+ if(!s||s.indexOf('<')<0||!COMPONENT_HINT.test(s))return s;
+ const body=s.replace(REMINDER_BLOCK,'');
+ let out='',last=0,m;CODE_SPAN.lastIndex=0;
+ while((m=CODE_SPAN.exec(body))){out+=flattenProse(body.slice(last,m.index))+m[0];last=m.index+m[0].length}
+ out+=flattenProse(body.slice(last));
+ return out;
+}
+// Flattening is memoised per message object, so one search or one reader pass
+// pays for it once and later passes reuse the result.
+const PLAIN_CACHE=new WeakMap();
+function plainOf(m){
+ const t=String(m?.text??'');
+ if(!m||typeof m!=='object')return plainText(t);
+ const hit=PLAIN_CACHE.get(m);
+ if(hit&&hit.src===t)return hit.out;
+ const out=plainText(t);
+ PLAIN_CACHE.set(m,{src:t,out});
+ return out;
+}
 /* ===== Search engine R2: grouped, ranked and tolerant matching =====
    The v1.5.13 baseline matched one literal substring per message and returned
    flat, unranked rows. R2 keeps the same stored data and adds: conversation
@@ -310,18 +418,18 @@ function search(records,query,filters,options){
   if(filters&&filters.provider&&r.provider!==filters.provider)continue;
   if(negs.length){
    let excluded=negHit(r.title,negs,opts,r);
-   if(!excluded)for(const m of r.messages||[]){if(negHit(m.text,negs,opts,m)){excluded=true;break}}
+   if(!excluded)for(const m of r.messages||[]){if(negHit(plainOf(m),negs,opts,m)){excluded=true;break}}
    if(excluded)continue;
   }
   const titleRes=matchText(r.title,pos,opts,r);
   const rows=[];
   for(const m of r.messages||[]){
    if(filters&&filters.role&&filters.role!=='all'&&m.role!==filters.role)continue;
-   const res=matchText(m.text,pos,opts,m);
+   const res=matchText(plainOf(m),pos,opts,m);
    if(!res)continue;
    // v1.5.15: keep only the match position here. Preview text is built after sorting
    // and truncation, so rows that are never displayed allocate no snippet strings.
-   rows.push({key:r.key,provider:r.provider,title:r.title,projectName:r.projectName||'',index:m.index,role:m.role,uid:m.uid,score:res.score,text:m.text,ranges:res.ranges});
+   rows.push({key:r.key,provider:r.provider,title:r.title,projectName:r.projectName||'',index:m.index,role:m.role,uid:m.uid,score:res.score,text:plainOf(m),ranges:res.ranges});
   }
   if(!titleRes&&!rows.length)continue;
   rows.sort((a,b)=>b.score-a.score||a.index-b.index);
@@ -351,5 +459,5 @@ function find(records,query,filters={},limit=300){
  return out.slice(0,limit);
 }
 G.SimanCore={PROVIDERS,clean,providerFromUrl,sourceUrl,textFrom,record,msg,chatgpt,claude,chatllm,htmlMessages,parseImport,geminiImport,find,snippet,pickArray,
- search,parseQuery,matchRanges,SEARCH_DEFAULTS,normOf,initialsOf};
+ plainText,plainOf,search,parseQuery,matchRanges,SEARCH_DEFAULTS,normOf,initialsOf};
 })(globalThis);
