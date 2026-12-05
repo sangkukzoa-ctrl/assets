@@ -1,0 +1,69 @@
+name: ChatLens private-local audit bridge verification
+on:
+  push:
+    branches: [chatlens-private-audit-bridge-v2]
+    paths: ['ChatLensOCR/benchmarks/private_audit_bridge_v2.py','.github/workflows/chatlens-private-audit-bridge-v2.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: '1'
+      OMP_THREAD_LIMIT: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore public fixture and exact previous audit
+        run: |
+          gh run download 47177157441 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-VisualDomain-v1-frozen --dir fixture
+          gh run download 47268323098 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-OfflineRowAudit-v1-Linux --dir previous
+          echo 'd5ef2875f763fae4e92d3ffa9091d5c5f880a12fb1aec470c7eecc0d863b6d60  fixture/manifest.json' | sha256sum -c -
+          test -f previous/audit/row000.json
+      - name: Install bounded offline OCR environment
+        timeout-minutes: 8
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 update -qq
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 install -y tesseract-ocr tesseract-ocr-kor tesseract-ocr-eng
+          python -m pip install --timeout 20 --retries 2 Pillow==11.3.0 numpy==2.2.6 opencv-python-headless==4.12.0.88
+      - name: Convert explicit geometry and separate prior readings
+        run: |
+          python -m py_compile ChatLensOCR/benchmarks/private_audit_bridge_v2.py
+          python -u ChatLensOCR/benchmarks/private_audit_bridge_v2.py fixture --source fixture --audit previous/audit --dest bridge
+      - name: Recognize without reference text and compare to saved prior
+        run: |
+          set -euo pipefail
+          script=ChatLensOCR/benchmarks/offline_row_audit_v1.py
+          bridge=ChatLensOCR/benchmarks/private_audit_bridge_v2.py
+          exe="$(command -v tesseract)"
+          data="$(dirname "$(find /usr/share/tesseract-ocr -name kor.traineddata -print -quit)")"
+          python -u "$script" recognize --manifest bridge/converted/geometry.json --root fixture/images --exe "$exe" --tessdata "$data" --output audit --limit 8
+          python -u "$script" recognize --manifest bridge/converted/geometry.json --root fixture/images --exe "$exe" --tessdata "$data" --output audit
+          python -u "$bridge" verify --manifest bridge/converted/geometry.json --root fixture/images --out audit --ledger seal.json
+          python -u "$bridge" compare --manifest bridge/converted/geometry.json --root fixture/images --out audit --reference bridge/converted/reference.json --baseline bridge/converted/baseline.json --ledger seal.json --dest comparison.json
+          python -c "import json; p=json.load(open('comparison.json',encoding='utf-8')); assert p['summary']['all']['rows']==72; assert all(r['texts']['prior']==r['texts']['opening'] for r in p['rows']), 'baseline replay changed'"
+      - name: Reject tampered completed result
+        run: |
+          cp audit/row000.json saved.json
+          python -c "import json; p='audit/row000.json'; q=json.load(open(p,encoding='utf-8'));q['methods']['opening']['text']+='변조';open(p,'w',encoding='utf-8').write(json.dumps(q,ensure_ascii=False))"
+          if python ChatLensOCR/benchmarks/private_audit_bridge_v2.py verify --manifest bridge/converted/geometry.json --root fixture/images --out audit --ledger seal.json; then exit 1; fi
+          mv saved.json audit/row000.json
+          python ChatLensOCR/benchmarks/private_audit_bridge_v2.py verify --manifest bridge/converted/geometry.json --root fixture/images --out audit --ledger seal.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChatLensOCR-PrivateAuditBridge-v2-public-fixture
+          path: |
+            bridge/
+            audit/
+            seal.json
+            comparison.json
+          if-no-files-found: warn
+          retention-days: 90
