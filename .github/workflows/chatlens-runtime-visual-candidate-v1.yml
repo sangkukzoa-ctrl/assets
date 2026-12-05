@@ -1,0 +1,71 @@
+name: ChatLens runtime candidate parity with production OCR backend
+on:
+  push:
+    branches: [chatlens-runtime-visual-candidate-v1]
+    paths: ['ChatLensOCR/ffxiv_visual_candidate_v1.py','ChatLensOCR/benchmarks/runtime_visual_candidate_audit.py','.github/workflows/chatlens-runtime-visual-candidate-v1.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  parity:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: '1'
+      OMP_THREAD_LIMIT: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore 522 frozen public rows and previous platform audit
+        shell: bash
+        run: |
+          gh run download 47146233151 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-JamoGapRecovery-v1-frozen --dir old
+          gh run download 47177157441 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-VisualDomain-v1-frozen --dir domain-old
+          gh run download 47186749427 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-DomainStrokePreserve-v2-frozen --dir preserve-old
+          gh run download 47189001678 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-VisualRouter-v1-frozen --dir router-old
+          gh run download 47268323098 --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-OfflineRowAudit-v1-${{ runner.os }} --dir previous
+      - name: Python dependencies
+        run: python -m pip install --timeout 20 --retries 2 Pillow==11.3.0 numpy==2.2.6 opencv-python-headless==4.12.0.88
+      - name: Linux OCR
+        if: runner.os == 'Linux'
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 update -qq
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 install -y tesseract-ocr tesseract-ocr-kor tesseract-ocr-eng
+          echo "AUDIT_EXE=$(command -v tesseract)" >> "$GITHUB_ENV"
+          echo "AUDIT_DATA=$(dirname "$(find /usr/share/tesseract-ocr -name kor.traineddata -print -quit)")" >> "$GITHUB_ENV"
+      - name: Windows OCR
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          choco install tesseract -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "Tesseract install failed" }
+          $exe = Join-Path $env:ProgramFiles 'Tesseract-OCR/tesseract.exe'
+          $data = Join-Path $env:ProgramFiles 'Tesseract-OCR/tessdata'
+          Invoke-WebRequest -TimeoutSec 90 -Uri 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/kor.traineddata' -OutFile (Join-Path $data 'kor.traineddata')
+          Invoke-WebRequest -TimeoutSec 90 -Uri 'https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/eng.traineddata' -OutFile (Join-Path $data 'eng.traineddata')
+          "AUDIT_EXE=$exe" >> $env:GITHUB_ENV
+          "AUDIT_DATA=$data" >> $env:GITHUB_ENV
+      - name: Run pixel and coordinate parity and actual app backend
+        shell: bash
+        run: |
+          python -m py_compile ChatLensOCR/ffxiv_visual_candidate_v1.py
+          python -u ChatLensOCR/benchmarks/runtime_visual_candidate_audit.py --exe "$AUDIT_EXE" --tessdata "$AUDIT_DATA" --previous previous
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ChatLensOCR-RuntimeVisualCandidate-v1-${{ runner.os }}
+          path: runtime-candidate-report.json
+          if-no-files-found: warn
+          retention-days: 90
