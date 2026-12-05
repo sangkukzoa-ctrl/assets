@@ -20,8 +20,8 @@ namespace SimanSetup
 {
     internal static class Program
     {
-        public const string AppVersion = "1.5.16";
-        public const string InstallerRevision = "13";
+        public const string AppVersion = "1.5.17";
+        public const string InstallerRevision = "14";
         public static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "2bornot", "Siman");
         public static readonly string Target = Path.Combine(Root, "app");
         public static readonly string LogPath = Path.Combine(Root, "setup.log");

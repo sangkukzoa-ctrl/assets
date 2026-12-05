@@ -1,4 +1,5 @@
 /* Isolation bridge: pass only parsed user-visible conversations to local extension storage. */
+/* v1.5.17: capture is decoupled from UI updates; periodic sweep is 60s and paused while hidden. */
 (()=>{'use strict';
 const TAG='siman-heart-v155';
 let bootAttempts=0;
@@ -19,6 +20,7 @@ function boot(){
   return;
  }
  globalThis.__simanContentV155=true;
+const VERSION=(()=>{try{return chrome.runtime.getManifest().version}catch{return '0.0.0'}})();
 let disposed=false,observer=null,periodic=null,timer=null;
 function alive(){try{return !disposed&&!!chrome.runtime?.id}catch{return false}}
 function shutdown(){
@@ -109,7 +111,7 @@ function combineDeepSeek(previous,visible){
  return result.map((m,index)=>({...m,index}));
 }
 let lastSig='',captureBusy=false;
-let visitHealth={ok:true,provider,version:'1.5.15',stage:'초기화',count:0,at:0};
+let visitHealth={ok:true,provider,version:VERSION,stage:'초기화',count:0,at:0};
 const visitLogged=new Set(),skipLogged=new Set();
 async function noteSkip(stage){
  visitHealth={...visitHealth,stage,at:Date.now()};
@@ -161,7 +163,7 @@ async function captureOnce(){
  await SimanStore.save(SimanCore.record(provider,id,title,msgs,{url:location.href,complete:false,source:'visited-dom'}));
  // Commit the signature ONLY after a successful storage write; failed writes must retry.
  lastSig=sig;
- visitHealth={ok:true,provider,version:'1.5.15',stage:'저장 성공',count:msgs.length,at:Date.now()};
+ visitHealth={ok:true,provider,version:VERSION,stage:'저장 성공',count:msgs.length,at:Date.now()};
  if(['gemini','deepseek','grok'].includes(provider)&&!visitLogged.has(id)){
   visitLogged.add(id);
   await SimanStore.appendDebug({provider,level:'INFO',stage:'VISIT_CAPTURE',message:'방문 대화 원문을 저장했습니다. 화면 메시지 '+msgs.length+'건'});
@@ -212,10 +214,12 @@ function init(){
   if(location.href!==lastUrl){lastUrl=location.href;lastSig='';visitHealth={...visitHealth,stage:'대화 이동 감지',at:Date.now()};schedule(true)}
   else if(currentId())schedule();
  });
- observer.observe(document.body,{subtree:true,childList:true,characterData:true});
+ // v1.5.17: characterData mutations fire on every streamed token. Structural changes
+ // are enough to schedule a capture; the 60s sweep catches text-only updates.
+ observer.observe(document.body,{subtree:true,childList:true});
  // A permanently active SPA can mutate more often than the debounce interval.
  // Periodically capture independently so those chats are never starved.
- periodic=setInterval(()=>{if(!alive()){shutdown();return}if(location.href!==lastUrl){lastUrl=location.href;lastSig=''}if(currentId())schedule(true)},12000);
+ periodic=setInterval(()=>{if(!alive()){shutdown();return}if(document.hidden)return;if(location.href!==lastUrl){lastUrl=location.href;lastSig=''}if(currentId())schedule(true)},60000);
 }
 globalThis.__SimanVisitHealthV155=()=>({...visitHealth,route:currentId()?'conversation':'other'});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();

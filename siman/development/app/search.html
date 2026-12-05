@@ -1,5 +1,5 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><title>심안 心眼 — 모든 AI 대화 검색</title><link rel="stylesheet" href="style.css"></head><body>
-<header><div class="brand"><span class="emblem">心眼</span><div><h1>심안 <small>SIMAN</small></h1><p>AI 대화 통합 원문 검색 · 모든 데이터는 브라우저에 저장됩니다.</p></div></div><span class="version">v1.5.16</span></header>
+<header><div class="brand"><span class="emblem">心眼</span><div><h1>심안 <small>SIMAN</small></h1><p>AI 대화 통합 원문 검색 · 모든 데이터는 브라우저에 저장됩니다.</p></div></div><span class="version">v1.5.17</span></header>
 <div class="shell"><aside>
  <h2>전체 기록 수집</h2>
  <p class="sub">일괄수집: ChatLLM → Claude → DeepSeek 웹 → Gemini 웹 → Grok 웹 → ChatGPT (순차 진행). 기존 완료 기록은 건너뜁니다.</p>
@@ -19,6 +19,7 @@
   <div class="syncGroup"><button class="sync" data-p="gemini">Gemini 공식 웹 과거기록 수집·재개</button><button class="stopSync" data-p="gemini">중지</button></div>
   <div class="syncGroup"><button class="sync" data-p="grok">Grok 공식 웹 과거기록 수집·재개</button><button class="stopSync" data-p="grok">중지</button></div>
   <div class="syncGroup"><button class="sync" data-p="chatgpt">ChatGPT 수집·재개</button><button class="stopSync" data-p="chatgpt">중지</button></div>
+  <label class="sub" style="display:block;margin:12px 0"><input type="checkbox" id="forceResync"> 완료 기록도 강제로 다시 수집 (원문 누락 복구 · 느림)</label>
   <label class="sub" style="display:block;margin:12px 0"><input type="checkbox" id="autoChatgptResume" checked> ChatGPT 429 종료 후 자동 이어받기 (심안 검색창이 열려 있을 때)</label>
   <button id="repair">↻ 열린 탭 연결 재설정</button>
   <p class="sub">Gemini·DeepSeek·Grok 공식 웹은 모두 계정 목록·원문 수집을 지원합니다.</p>

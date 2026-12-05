@@ -10,20 +10,44 @@ async function getDebug(){await debugQueue.catch(()=>{});return (await store.get
 
 function valid(r){return r&&SimanCore.PROVIDERS[r.provider]&&r.id&&Array.isArray(r.messages)}
 function key(r){return PREFIX+r.provider+':'+r.id}
+function sig(m){return String(m?.role||'?')+'\u0001'+String(m?.text||'').slice(0,120)}
+function covers(base,next){const set=new Set((next||[]).map(sig));return (base||[]).every(m=>set.has(sig(m)))}
+const SOURCE_RANK={'web-api':3,'deepseek-web-api':3,'chatgpt-api':3,'claude-api':3,'chatllm-api':3,'import':2,'visited-dom':1};
+function rank(r){return SOURCE_RANK[String(r?.source||'')]||2}
 function merge(old={},next={}){
  const o={...old,...next};
- if(!next.messages?.length && old.messages?.length)o.messages=old.messages;
- else if(old.messages?.length && next.source==='deepseek-web-api' && next.complete && next.messages?.length) o.messages=next.messages;
- else if(old.messages?.length && (old.complete&&!next.complete || old.messages.length>next.messages.length))o.messages=old.messages;
+ const om=Array.isArray(old.messages)?old.messages:[],nm=Array.isArray(next.messages)?next.messages:[];
+ let resync=!!old.needsResync;
+ if(!nm.length&&om.length)o.messages=om;
+ else if(om.length&&nm.length){
+  const nextCoversOld=covers(om,nm),oldCoversNext=covers(nm,om);
+  if(nextCoversOld&&oldCoversNext){o.messages=nm.length>=om.length?nm:om;resync=false}
+  else if(nextCoversOld){o.messages=nm;resync=false}
+  else if(oldCoversNext){o.messages=om}
+  else{
+   // Two captures describe different slices of the same conversation. Keep the
+   // higher-fidelity source, then flag the record so the next sync re-reads it.
+   const keepNew=rank(next)>rank(old)||(rank(next)===rank(old)&&nm.length>om.length);
+   o.messages=keepNew?nm:om;resync=true;
+  }
+ }
+ // A capture that proves its own completeness clears a pending re-sync request.
+ if(next.complete===true&&(!next.expected||nm.length>=Number(next.expected)))resync=false;
+ o.needsResync=resync;
  for(const x of ['url','projectName','projectId','title'])if(!next[x]&&old[x])o[x]=old[x];
- // A newly verified unpaginated transcript supersedes legacy totalEvents-based expectations.
- o.expected=next.complete===true&&next.messages?.length?Number(next.expected||next.messages.length):Math.max(Number(old.expected||0),Number(next.expected||0));
- o.complete=!!(o.messages?.length && (old.complete||next.complete) && (!o.expected||o.messages.length>=o.expected));
+ o.expected=next.complete===true&&nm.length?Number(next.expected||nm.length):Math.max(Number(old.expected||0),Number(next.expected||0));
+ const enough=!o.expected||(o.messages?.length||0)>=o.expected;
+ o.complete=!!(o.messages?.length&&(old.complete||next.complete)&&enough&&!o.needsResync);
  o.key=o.provider+':'+o.id;
  return o;
 }
-async function save(record){if(!valid(record))throw Error('대화 원문 형식이 올바르지 않습니다.');const k=key(record);
- const previous=(await store.get(k))[k]; const combined=merge(previous||{},record);await store.set({[k]:combined});await mark(combined.provider,combined.id,combined.complete?'complete':'partial','',combined.title,combined.projectName);return combined;
+async function save(record,options={}){if(!valid(record))throw Error('대화 원문 형식이 올바르지 않습니다.');const k=key(record);
+ const previous=(await store.get(k))[k];const combined=merge(previous||{},record);await store.set({[k]:combined});
+ await mark(combined.provider,combined.id,combined.complete?'complete':'partial','',combined.title,combined.projectName);
+ if(previous&&Array.isArray(previous.messages)&&previous.messages.length!==(combined.messages?.length||0)){
+  await appendDebug({provider:combined.provider,level:'INFO',stage:'RECORD_OVERWRITE',message:'메시지 '+previous.messages.length+'건 → '+(combined.messages?.length||0)+'건 · source='+String(record.source||combined.source||'?')+' · complete='+String(!!combined.complete)+' · resync='+String(!!combined.needsResync)});
+ }
+ return combined;
 }
 async function saveMany(records){let done=0;for(const r of records){if(!valid(r))continue;await save(r);done++}return done}
 async function all(){const keys=(await store.getKeys()).filter(k=>k.startsWith(PREFIX));if(!keys.length)return [];
@@ -34,9 +58,12 @@ async function clear(){const keys=(await store.getKeys()).filter(k=>k.startsWith
 async function getCatalogs(){const ids=Object.keys(SimanCore.PROVIDERS),keys=ids.map(p=>CATALOG+p),data=await store.get(keys),result={};for(const p of ids)result[p]=data[CATALOG+p]||{};return result}
 async function discover(provider,entries){if(!SimanCore.PROVIDERS[provider])return 0;const k=CATALOG+provider,dict=(await store.get(k))[k]||{};let n=0;for(const x of entries){if(!x||!x.id)continue;const id=String(x.id),old=dict[id]||{};dict[id]={...old,title:String(x.title||old.title||''),projectName:String(x.projectName||old.projectName||''),status:old.status||'pending',discoveredAt:old.discoveredAt||new Date().toISOString()};n++}await store.set({[k]:dict});return n}
 async function mark(provider,id,status,reason='',title='',projectName=''){if(!SimanCore.PROVIDERS[provider]||!id)return;const k=CATALOG+provider,d=(await store.get(k))[k]||{},old=d[String(id)]||{};
- if(old.status==='complete'&&status!=='complete')return;d[String(id)]={...old,title:title||old.title||'',projectName:projectName||old.projectName||'',status,reason:String(reason||''),updatedAt:new Date().toISOString()};await store.set({[k]:d})}
-async function markMany(provider,ids,status){if(!ids.length||!SimanCore.PROVIDERS[provider])return;const k=CATALOG+provider,d=(await store.get(k))[k]||{};for(const id of ids){const old=d[String(id)]||{};if(old.status==='complete'&&status!=='complete')continue;d[String(id)]={...old,status,reason:'',updatedAt:new Date().toISOString()}}await store.set({[k]:d})}
-async function completeIds(provider,ids){const found=[];for(let i=0;i<ids.length;i+=100){const block=ids.slice(i,i+100),keys=block.map(id=>PREFIX+provider+':'+id),r=await store.get(keys);for(let j=0;j<block.length;j++)if(r[keys[j]]?.complete===true&&r[keys[j]]?.messages?.length)found.push(String(block[j]))}return found}
+ if(old.status==='complete'&&status!=='complete'&&reason!=='resync')return;d[String(id)]={...old,title:title||old.title||'',projectName:projectName||old.projectName||'',status,reason:String(reason||''),updatedAt:new Date().toISOString()};await store.set({[k]:d})}
+async function markMany(provider,ids,status,reason=''){if(!ids.length||!SimanCore.PROVIDERS[provider])return;const k=CATALOG+provider,d=(await store.get(k))[k]||{};for(const id of ids){const old=d[String(id)]||{};if(old.status==='complete'&&status!=='complete'&&reason!=='resync')continue;d[String(id)]={...old,status,reason:String(reason||''),updatedAt:new Date().toISOString()}}await store.set({[k]:d})}
+async function completeIds(provider,ids){const found=[];for(let i=0;i<ids.length;i+=100){const block=ids.slice(i,i+100),keys=block.map(id=>PREFIX+provider+':'+id),r=await store.get(keys);for(let j=0;j<block.length;j++){const rec=r[keys[j]];if(!rec||rec.complete!==true||!rec.messages?.length||rec.needsResync)continue;if(rec.expected&&rec.messages.length<Number(rec.expected))continue;found.push(String(block[j]))}}return found}
+async function resync(provider){if(!SimanCore.PROVIDERS[provider])return 0;const prefix=PREFIX+provider+':',keys=(await store.getKeys()).filter(k=>k.startsWith(prefix));let n=0;
+ for(let i=0;i<keys.length;i+=40){const block=keys.slice(i,i+40),data=await store.get(block),patch={};for(const k of block){const r=data[k];if(!r)continue;patch[k]={...r,complete:false,needsResync:true};n++}if(Object.keys(patch).length)await store.set(patch)}
+ await markMany(provider,keys.map(k=>k.slice(prefix.length)),'partial','resync');return n}
 async function getStatus(){let s=(await store.get(META))[META];return s&&typeof s==='object'?s:{active:{},last:{},warnings:[]}}
 async function setStatus(s){await store.set({[META]:{active:s.active||{},last:s.last||{},warnings:(s.warnings||[]).slice(-80),updatedAt:new Date().toISOString()}})}
 async function updateEvent(e){let s=await getStatus(),p=e.provider;if(!p)return;
@@ -57,5 +84,5 @@ async function migrate(){const m=await store.get(MIG);if(m[MIG])return 0;
  if(issues.length){const state=await getStatus();state.warnings.push(...issues);await setStatus(state);return n}
  await store.set({[MIG]:true});return n;
 }
-G.SimanStore={PREFIX,META,CATALOG,DEBUG,appendDebug,getDebug,scrub,valid,merge,save,saveMany,all,one,clear,getCatalogs,discover,mark,markMany,completeIds,getStatus,setStatus,updateEvent,begin,migrate};
+G.SimanStore={PREFIX,META,CATALOG,DEBUG,appendDebug,getDebug,scrub,valid,merge,save,saveMany,all,one,clear,getCatalogs,discover,mark,markMany,completeIds,resync,getStatus,setStatus,updateEvent,begin,migrate};
 })(globalThis);

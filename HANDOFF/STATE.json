@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "as_of": "2026-12-05",
+  "as_of": "2026-12-06",
   "timezone": "Asia/Seoul",
   "project": "심안(心眼) / Siman",
   "publisher": "2bornot",
-  "requested_action": "Approved: v1.5.16 search fixes (layout tag plain text, dead Cite removal, ranking, phrase-only filter, invisible-character spacing) plus full release publication and fixed siman-beta pointer replacement.",
-  "task_status": "v1516_released_public_fixed_pointer_updated_user_install_check_pending",
-  "next_task": null,
+  "requested_action": "Approved: v1.5.17 sync/resync and live-search fixes (complete-record verification, identifier-based merge, forced resync, 60s capture, no auto re-search) plus diagnostic instrumentation. Release publication not yet requested.",
+  "task_status": "v1517_implementation_pushed_ci_pending",
+  "next_task": "SIMAN-V1517-SYNC-RESYNC",
   "approved_active_development_tasks": [],
   "normal_chat_only": true,
   "agent_allowed": false,
@@ -453,5 +453,42 @@
     "note": "CI artifact HANDOFF-CANDIDATE-SHA256.txt still carries a stale Siman_v1.5.13_WEBSTORE.zip line from the workflow template; the published SHA256SUMS-v1.5.16.txt lists only the four v1.5.16 assets.",
     "auto_update_channel": "none; SimanSetup.cs has no network update check, so publishing does not push to existing users",
     "main_untouched": "Siman made no commit to main."
+  },
+  "development_v1517": {
+    "version": "1.5.17",
+    "installer_revision": 14,
+    "published": false,
+    "branch": "siman-v1517/2026-12-05",
+    "base_commit": "949a4195",
+    "scope": [
+      "search.js/page.js/content.js: VERSION from chrome.runtime.getManifest(); hardcoded 1.5.15/1.5.16 strings removed from log filename, UI_BOOT, ping() and visit status",
+      "store.js: merge() compares message signature sets (role + first 120 chars) instead of message counts; source rank web-api 3 > import 2 > visited-dom 1 decides disjoint conflicts and sets needsResync",
+      "store.js: completeIds() excludes records flagged needsResync or below expected message count; mark() allows demotion when reason==='resync'",
+      "store.js: resync(provider) demotes every record of a provider to complete:false/needsResync:true and lowers the catalog entry to partial/resync",
+      "search.html: 'forceResync' checkbox in advanced settings; search.js calls SimanStore.resync() before a provider sync",
+      "content.js: MutationObserver no longer watches characterData; periodic capture 12s -> 60s and skipped when document.hidden",
+      "search.js: loadRecords(reason,autoSearch) no longer auto-runs doSearch after batch/import/boot; only an explicit import re-searches",
+      "search.js: new diagnostics SEARCH_SUBMIT, SEARCH_RESULT, SEARCH_RERUN, READER_OPEN, RECORD_OVERWRITE, FORCE_RESYNC (query text never logged)",
+      "installer/SimanSetup.cs: AppVersion 1.5.17, InstallerRevision 14",
+      "CI: v1.5.17 strings, 21 suites including v1517_sync, BASELINE_MANIFEST_v1517.json"
+    ],
+    "changed_files": [
+      "siman/development/app/content.js",
+      "siman/development/app/manifest.json",
+      "siman/development/app/page.js",
+      "siman/development/app/search.html",
+      "siman/development/app/search.js",
+      "siman/development/app/store.js",
+      "siman/development/installer/SimanSetup.cs",
+      ".github/workflows/siman-handoff-ci.yml"
+    ],
+    "added_files": [
+      "siman/development/tests/v1517_sync.test.cjs",
+      "siman/development/RELEASE_NOTES_v1.5.17.md",
+      "HANDOFF/BASELINE_MANIFEST_v1517.json"
+    ],
+    "baseline_manifest": "generated from the v1.5.17 commit tree; all siman/** and HANDOFF/production_workflows/** blobs",
+    "local_verification": "seven v1517_sync scenarios passed locally; four legacy suites (v1515_autoapply, collectors, bridge, v155_archive_integrity) failed on a flattened copy and are unresolved until CI runs on the real tree",
+    "ci_attempts": []
   }
 }

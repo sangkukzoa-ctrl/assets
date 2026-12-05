@@ -1,4 +1,18 @@
-# TASKS — 2026-12-05
+# TASKS — 2026-12-06
+
+## 승인된 활성 개발
+
+**SIMAN-V1517-SYNC-RESYNC** — 구현 완료, CI 검증 대기 (2026-12-06)
+
+- **사용자 요청:** ① 대화의 일부만 검색됨(원 대화와 싱크 불일치) ② 대화를 열어두면 검색이 실시간으로 갱신됨. 두 문제가 v1.5.16에서도 남아 있음. 로그로 판별이 안 되면 다음 패치에서 판별 가능한 로그를 출력할 것.
+- **승인 범위:** 수집·저장·검색 계층, 고급 설정 UI, 버전 표기, 설치 관리자 리비전, 진단 로그, CI/기준선, 릴리스 노트. 확장 ID·설치 경로·고정 배포 주소·저장 데이터는 변경 금지.
+- **수용 기준:** 완료 판정이 실제 메시지 수와 일치 / 조각 충돌 시 재수집 표시 / 강제 재수집 동작 / 대화 탭 자동 캡처 60초·백그라운드 정지 / 수집 종료 후 자동 재검색 없음 / 로그에 검색 이벤트 기록(질의 원문 제외) / CI 21개 스위트 및 앱 JS 구문 검사 통과
+- **브랜치:** `siman-v1517/2026-12-05` (분기 기준 `949a4195`)
+- **변경 파일:** `app/content.js`, `app/manifest.json`, `app/page.js`, `app/search.html`, `app/search.js`, `app/store.js`, `installer/SimanSetup.cs`, `.github/workflows/siman-handoff-ci.yml`
+- **추가 파일:** `tests/v1517_sync.test.cjs`, `RELEASE_NOTES_v1.5.17.md`, `HANDOFF/BASELINE_MANIFEST_v1517.json`
+- **기준선:** `HANDOFF/BASELINE_MANIFEST_v1517.json` — v1.5.17 커밋 트리에서 생성. v1.5.13~v1.5.16 기록은 그대로 보존.
+- **로컬 검증:** `v1517_sync.test.cjs` 7개 시나리오 통과. `v1514_search`·`v1516_spacing`·`v1516_ranking`·`v1516_plaintext` 통과. `v1515_autoapply`·`collectors`·`bridge`·`v155_archive_integrity`는 평탄화된 사본에서 실패 — 실제 트리 CI에서 재판정 필요.
+- **공개 발행 승인:** 아직 없음. CI 통과 후 사용자 승인 필요.
 
 ## 승인된 활성 개발
 없음. v1.5.16이 정식 릴리스로 발행되고 고정 배포 링크까지 v1.5.16으로 교체되어, 승인된 활성 개발 과제는 모두 종료됐다.
