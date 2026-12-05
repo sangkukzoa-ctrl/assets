@@ -2,9 +2,9 @@
  "schema_version": 1,
  "repository": "sangkukzoa-ctrl/assets",
  "main_snapshot": "bffe5dd8c36cd02a7b19f14f262b1b74b044bc72",
- "release_ci_commit": "e0a88104990fe1f3ef9251e8c432054bad812679",
- "siman_tree": "340b7e57005b7e8815bb1cc577d3cc09d63f8457",
- "development_tree": "4936ce1b114a9d92455ccdb14b4d0dde31f86727",
+ "release_ci_commit": "573996c55ad9c06636187f4fabe2264fc266d6e2",
+ "siman_tree": "b7b1bc912c51aedc458b2ddf2ca4c8f9c14a713c",
+ "development_tree": "57ac8c368ed394348c735e315e170771fdf5873d",
  "purpose": "Immutable v1.5.16 handoff snapshot. Files are exact Git blobs of this branch; prior workflows are inert reference copies. This manifest is not a release checksum list. release_ci_commit records the branch HEAD the baseline was generated from (the baseline commit is its child). The v1.5.13, v1.5.14 and v1.5.15 records are kept unchanged as history.",
  "files": [
   {
@@ -251,8 +251,8 @@
   },
   {
    "path": "siman/development/RELEASE_NOTES_v1.5.16.md",
-   "git_blob_sha": "bba31a171d1ea236c2c7515baa2cb9f0ec21d51c",
-   "bytes": 7728
+   "git_blob_sha": "c01232d5b3f3e8d7131cfc5ce688eb5c38963248",
+   "bytes": 9347
   },
   {
    "path": "siman/development/RELEASE_NOTES_v1.5.5.md",
@@ -291,8 +291,8 @@
   },
   {
    "path": "siman/development/app/core.js",
-   "git_blob_sha": "e0a2ab58962e2e1a37cbf6fc540a91d9c2f8e56b",
-   "bytes": 29505
+   "git_blob_sha": "803bfc702e1c4df7cf564117fae30811151e2860",
+   "bytes": 30689
   },
   {
    "path": "siman/development/app/db.js",
@@ -361,8 +361,8 @@
   },
   {
    "path": "siman/development/app/search.html",
-   "git_blob_sha": "ec6e1d44b5b6db1f1e9568f980f7662fafae71d3",
-   "bytes": 6142
+   "git_blob_sha": "2c0b8c37645a058d482173effd0bf090d2cde51d",
+   "bytes": 6160
   },
   {
    "path": "siman/development/app/search.js",
@@ -638,6 +638,11 @@
    "path": "siman/development/tests/v1516_ranking.test.cjs",
    "git_blob_sha": "9716a92f9371a7e90ee78e5bf1530619aae32a30",
    "bytes": 3484
+  },
+  {
+   "path": "siman/development/tests/v1516_spacing.test.cjs",
+   "git_blob_sha": "d10b3772427e33b67c854f067de5738f21160ebe",
+   "bytes": 3722
   },
   {
    "path": "siman/development/tests/v154_regressions.test.cjs",

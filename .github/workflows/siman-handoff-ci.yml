@@ -55,7 +55,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          foreach($test in @('bridge.test.cjs','collectors.test.cjs','deepseek_dom.test.cjs','v154_regressions.test.cjs','v155_archive_integrity.test.cjs','v155_capture_recovery.test.cjs','v1510_stall_recovery.test.cjs','v1514_autoapply.test.cjs','v1515_autoapply.test.cjs','v1514_deepseek_web.test.cjs','v1513_gemini_web.test.cjs','v1514_grok_web.test.cjs','v1514_search.test.cjs','v1516_plaintext.test.cjs','v1516_ranking.test.cjs','v1513_grok_auth.test.cjs','v1513_chrome_lifecycle.test.cjs','v1513_chatgpt_resume.test.cjs','v1513_claude_503.test.cjs')){
+          foreach($test in @('bridge.test.cjs','collectors.test.cjs','deepseek_dom.test.cjs','v154_regressions.test.cjs','v155_archive_integrity.test.cjs','v155_capture_recovery.test.cjs','v1510_stall_recovery.test.cjs','v1514_autoapply.test.cjs','v1515_autoapply.test.cjs','v1514_deepseek_web.test.cjs','v1513_gemini_web.test.cjs','v1514_grok_web.test.cjs','v1514_search.test.cjs','v1516_plaintext.test.cjs','v1516_ranking.test.cjs','v1516_spacing.test.cjs','v1513_grok_auth.test.cjs','v1513_chrome_lifecycle.test.cjs','v1513_chatgpt_resume.test.cjs','v1513_claude_503.test.cjs')){
             node (Join-Path 'source/tests' $test)
             if($LASTEXITCODE -ne 0){throw "Regression failed: $test"}
           }
@@ -68,7 +68,7 @@ jobs:
           $s=Get-Content 'source/app/content.js' -Raw -Encoding UTF8
           if($s.Contains("throw Error('심안 저장용 의존성 로딩 실패')")){throw 'Old Chrome loading crash remains'}
           if(!$s.Contains('VISIT_SKIP') -or !$s.Contains('VISIT_ERROR') -or !$s.Contains('captureBusy')){throw 'Visited capture diagnostics missing'}
-          Write-Host 'PASS: seventeen regression suites, Chrome content initialization and manifest'
+          Write-Host 'PASS: twenty regression suites, Chrome content initialization and manifest'
       - name: Compile native Windows SimanSetup.exe
         shell: pwsh
         run: |

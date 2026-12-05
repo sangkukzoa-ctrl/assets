@@ -210,7 +210,12 @@ const JAMO_ONLY=/^[\u3131-\u318E]+$/;
 const SEARCH_DEFAULTS={mode:'and',ignoreSpace:true,fuzzy:false,initial:false,regex:false,exactOnly:false,limit:400,perConversation:5,around:90};
 const PROBE_CACHE=new WeakMap();
 
-function normOf(raw){return String(raw??'').normalize('NFKC').toLocaleLowerCase()}
+// Zero-width and formatting characters survive NFKC and are not matched by
+// /\s/, so a body pasted from a rendered page can hide one inside a word and
+// break both "마군" and "마 군". They are stripped from every normalized view
+// and from the query, so the compact and strict paths agree.
+const INVISIBLE=/[\u00ad\u200b-\u200f\u2060\ufeff]/g;
+function normOf(raw){return String(raw??'').normalize('NFKC').toLocaleLowerCase().replace(INVISIBLE,'')}
 function initialsOf(text){let out='';for(let i=0;i<text.length;i++){const c=text.charCodeAt(i);out+=(c>=0xAC00&&c<=0xD7A3)?HANGUL_FIRST[Math.floor((c-0xAC00)/588)]:text[i]}return out}
 function makeProbe(raw){return {raw:String(raw??''),norm:null,compact:null,initial:null,initialCompact:null,map:null,mapIgnore:null,rawMap:null}}
 function probeFor(key,raw){
@@ -246,7 +251,7 @@ function compactMap(p,ignoreSpace){
 function normToRawMap(p){
  if(p.rawMap)return p.rawMap;
  const start=[],end=[];let i=0;
- for(const ch of p.raw){const n=ch.normalize('NFKC').toLocaleLowerCase();for(let k=0;k<n.length;k++){start.push(i);end.push(i+ch.length)}i+=ch.length}
+ for(const ch of p.raw){const n=ch.normalize('NFKC').toLocaleLowerCase().replace(INVISIBLE,'');for(let k=0;k<n.length;k++){start.push(i);end.push(i+ch.length)}i+=ch.length}
  p.rawMap={start,end};return p.rawMap;
 }
 function toRaw(p,a,b,ignoreSpace){
@@ -283,11 +288,16 @@ function boundaryQuality(p,a,b,ignoreSpace){
  const right=e>=n.length||!isWordChar(n[e]);
  return (left?1:0)+(right?1:0);
 }
-function phraseHit(text,tokens){
+// Phrase adjacency follows the same spacing rule as the tokens. With
+// "띄어쓰기 무시" on, the words must be adjacent in the compact text; with it
+// off the text still holds its spaces, so the words are joined by one-or-more
+// spaces instead of being glued into a string that can never occur there.
+function phraseHit(text,tokens,ignoreSpace){
  if(tokens.length<2)return false;
  for(const t of tokens)if(t.initial||t.regex||t.wildcard)return false;
- const joined=tokens.map(t=>t.text).join('');
- return !!joined&&text.indexOf(joined)>=0;
+ if(ignoreSpace){const joined=tokens.map(t=>t.text).join('');return !!joined&&text.indexOf(joined)>=0}
+ const pattern=tokens.map(t=>t.text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s+');
+ try{return new RegExp(pattern).test(text)}catch{return false}
 }
 function wildcardRegExp(token){
  const parts=String(token).split('*').map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
@@ -382,7 +392,7 @@ function parseQuery(query,opts){
    continue;
   }
   if(!t.quoted&&JAMO_ONLY.test(t.text)){tokens.push({text:t.text,neg:t.neg,initial:true});continue}
-  let text=t.text.normalize('NFKC').toLocaleLowerCase();
+  let text=t.text.normalize('NFKC').toLocaleLowerCase().replace(INVISIBLE,'');
   if(!text)continue;
   if(o.ignoreSpace)text=text.replace(/\s+/g,'');
   if(!text)continue;
@@ -404,8 +414,11 @@ function matchText(raw,parsed,opts,key){
  let score=0,matched=0,positive=0,quality=2;const all=[],pos=[];
  for(const tk of parsed.tokens){
   if(!tk.neg)positive++;
-  let space=base;
+  let space=base,mapSpace=opts.ignoreSpace;
   if(tk.initial){if(!ini)ini=ensureInitial(p,opts.ignoreSpace);space=ini}
+  // A regex is written against the text as it reads, spaces included, so it
+  // runs on the normalized text and its hit is mapped back without compaction.
+  if(tk.regex){space=ensureNorm(p);mapSpace=false}
   const hits=matchToken(space,tk,opts);
   if(tk.neg){if(hits.length)return null;continue}
   if(!hits.length){if(opts.mode==='or')continue;return null}
@@ -416,7 +429,7 @@ function matchText(raw,parsed,opts,key){
   let best=literal?0:2;
   for(let i=0;i<hits.length;i++){
    if(literal)best=Math.max(best,boundaryQuality(p,hits[i][0],hits[i][1],opts.ignoreSpace));
-   if(i<8)all.push(toRaw(p,hits[i][0],hits[i][1],opts.ignoreSpace));
+   if(i<8)all.push(toRaw(p,hits[i][0],hits[i][1],mapSpace));
   }
   if(literal)quality=Math.min(quality,best);
   score+=best*3;
@@ -424,7 +437,7 @@ function matchText(raw,parsed,opts,key){
  }
  if(!matched)return null;
  if(opts.mode==='or'&&matched===positive)score+=8;
- const phrase=phraseHit(base,pos);
+ const phrase=phraseHit(base,pos,opts.ignoreSpace);
  if(phrase)score+=25;
  // "구문 일치만" is a filter, not a hint: once the reader types two words they
  // mean the words together, so a message where the words sit far apart is not
@@ -450,6 +463,7 @@ function negHit(raw,negs,opts,key){
  for(const tk of negs){
   let space=base;
   if(tk.initial){if(!ini)ini=ensureInitial(p,opts.ignoreSpace);space=ini}
+  if(tk.regex)space=ensureNorm(p);
   if(matchToken(space,tk,opts).length)return true;
  }
  return false;
