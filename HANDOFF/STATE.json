@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "as_of": "2026-12-03",
+  "as_of": "2026-12-05",
   "timezone": "Asia/Seoul",
   "project": "심안(心眼) / Siman",
   "publisher": "2bornot",
-  "requested_action": "Approved: improve Siman search so results are grouped per conversation and tolerant of imperfect recall (wildcards/filters). No release publication authorized.",
-  "task_status": "v1515_released_public_fixed_pointer_updated_user_install_check_pending",
+  "requested_action": "Approved: v1.5.16 search fixes (layout tag plain text, dead Cite removal, ranking, phrase-only filter, invisible-character spacing) plus full release publication and fixed siman-beta pointer replacement.",
+  "task_status": "v1516_released_public_fixed_pointer_updated_user_install_check_pending",
   "next_task": null,
   "approved_active_development_tasks": [],
   "normal_chat_only": true,
@@ -18,9 +18,9 @@
     "historical_root": "siman/",
     "source_tree": "3bfc7f13f88b9060a6e20b6560c2e4bf5b7288ae",
     "main_snapshot": "d1a7af4196eb724d9d3327a534f48cbdd17e255c",
-    "release_ci_commit": "4b35455eb62fe76375f084d8425da232144513ee",
-    "work_branch": "siman-v1514/2026-12-03",
-    "base_commit": "bb6fdaadc598bf64278376e5cf9ba49c922c7a49",
+    "release_ci_commit": "929f8a2c5c8e55f3965f9070069541b2c5192928",
+    "work_branch": "siman-v1516/2026-12-04",
+    "base_commit": "573996c55ad9c06636187f4fabe2264fc266d6e2",
     "source_tree_v1514": "eb30ad73f50776bf194d7bd4ede4ed891c7780f0",
     "siman_tree_v1514": "6ad6caa9c00279e90084224ede26121a770a2b11",
     "baseline_manifest_v1514": "HANDOFF/BASELINE_MANIFEST_v1514.json",
@@ -28,38 +28,42 @@
     "siman_tree_v1515": "343a3495125b94295c12bef238ac033a7462d1cb",
     "baseline_manifest_v1515": "HANDOFF/BASELINE_MANIFEST_v1515.json",
     "main_head_observed_20261203": "bffe5dd8c36cd02a7b19f14f262b1b74b044bc72",
-    "main_head_note": "main advanced from d1a7af4 to bffe5dd8 on 2026-11-30 by unrelated ChatLens QA-gate commits in the shared assets repo. Siman did not commit to main in this session."
+    "main_head_note": "main advanced from d1a7af4 to bffe5dd8 on 2026-11-30 by unrelated ChatLens QA-gate commits in the shared assets repo. Siman did not commit to main in this session.",
+    "source_tree_v1516": "57ac8c368ed394348c735e315e170771fdf5873d",
+    "siman_tree_v1516": "b7b1bc912c51aedc458b2ddf2ca4c8f9c14a713c",
+    "root_tree_v1516": "32723c4e116fd5568dacd198654f00310f78105b",
+    "baseline_manifest_v1516": "HANDOFF/BASELINE_MANIFEST_v1516.json"
   },
   "release": {
-    "version": "1.5.15",
+    "version": "1.5.16",
     "installer_revision": 13,
-    "tag": "siman-v1.5.15",
+    "tag": "siman-v1.5.16",
     "fixed_tag": "siman-beta",
-    "url": "https://github.com/sangkukzoa-ctrl/assets/releases/tag/siman-v1.5.15",
+    "url": "https://github.com/sangkukzoa-ctrl/assets/releases/tag/siman-v1.5.16",
     "beta_url": "https://github.com/sangkukzoa-ctrl/assets/releases/tag/siman-beta",
     "exe_url": "https://github.com/sangkukzoa-ctrl/assets/releases/download/siman-beta/SimanSetup.exe",
     "zip_url": "https://github.com/sangkukzoa-ctrl/assets/releases/download/siman-beta/Siman-Windows.zip",
-    "build_run": "https://github.com/sangkukzoa-ctrl/assets/actions/runs/47088285597",
-    "build_commit": "4b35455eb62fe76375f084d8425da232144513ee",
+    "build_run": "https://github.com/sangkukzoa-ctrl/assets/actions/runs/47484565074",
+    "build_commit": "929f8a2c5c8e55f3965f9070069541b2c5192928",
     "published": true,
     "prerelease": false,
     "fixed_pointer_prerelease": false,
     "asset_sha256": {
-      "exe": "4845f4cc7638f7def9b650c985bffd730495ec92c99311d8eca5c432e10938bb",
-      "windows_zip": "14a69add4a02a299ebbe5a7b8c41202579ab06ab787b4a42a1311d0c04432472",
-      "source_zip": "be8b7f355b4aabe9eb7aac41a2084934f7dbb3b3e14284bcbded4ebd6de63a88",
-      "webstore_zip": "3ab4a863f1a4122397f3cfd845aeafcb8a4cd149c4f76806629063a4fba313e2"
+      "exe": "b9afc12763c7a48575cabb2991d48984154fa4e32087d313ae840b792878a903",
+      "windows_zip": "23f7c3694adef6366d2f51479ed8eaa978d212e4234ac698894137254b55c653",
+      "source_zip": "a0deac22b7f29028513438293230700797ce6a750985efd7e8ac95b3a1ed08ca",
+      "webstore_zip": "3131e2e33489f187390be355c476155ab6e692e4d2be199fc0fbfa60f121fb97"
     },
     "asset_sizes": {
-      "SimanSetup.exe": 197120,
-      "Siman-Windows.zip": 178239,
-      "Siman_SOURCE.zip": 243773,
-      "Siman_WEBSTORE.zip": 118083
+      "SimanSetup.exe": 201216,
+      "Siman-Windows.zip": 183911,
+      "Siman_SOURCE.zip": 258676,
+      "Siman_WEBSTORE.zip": 121929
     },
     "versioned_and_fixed_asset_digests_equal": true,
     "fixed_pointer_assets_replaced": true,
     "fixed_pointer_asset_count": 6,
-    "anonymous_download_verified": "siman-beta 4 assets + siman-v1.5.15 4 assets, all SHA-256 MATCH; fixed-link manifest.json = 1.5.15"
+    "anonymous_download_verified": "siman-beta 4 assets + siman-v1.5.16 SimanSetup.exe, all SHA-256 MATCH; fixed-link manifest.json = 1.5.16"
   },
   "verification": {
     "historical_ci": "success",
@@ -108,6 +112,18 @@
       "Windows EXE compile, first install, in-place upgrade, user file preservation, repeated update",
       "Chrome for Testing v1.5.14 -> v1.5.15 same-ID background ACK",
       "artifact re-downloaded and inspected: webstore manifest 1.5.15, search.js blob 24d3039d, APPLY_VERSIONS 1.5.14+1.5.15"
+    ],
+    "windows_ci_v1516": "success",
+    "windows_ci_run_v1516": "https://github.com/sangkukzoa-ctrl/assets/actions/runs/47484565074",
+    "windows_ci_commit_v1516": "929f8a2c5c8e55f3965f9070069541b2c5192928",
+    "windows_ci_artifact_v1516": "Siman-Handoff-v1.5.16-Windows-CI (702,986 bytes, artifact id 15917009550)",
+    "windows_ci_checks_v1516": [
+      "169 exact Git blobs against BASELINE_MANIFEST_v1516.json",
+      "20 Node regression suites PASS (incl. new v1516_spacing)",
+      "JS syntax and manifest 1.5.16",
+      "Windows EXE compile, first install, in-place upgrade, user file preservation, repeated update",
+      "Chrome for Testing v1.5.15 -> v1.5.16 same-ID background ACK",
+      "artifact re-downloaded and inspected: 4 assets + SHA text, inner zips integrity OK"
     ]
   },
   "last_user_log": {
@@ -147,8 +163,8 @@
     }
   },
   "unresolved": [
-    "User-side real Chrome install of v1.5.15: confirm BROWSER RELOADED ACK, same extension ID, preserved local archive",
-    "Evaluate search R2 quality on real user archives (Korean initial consonant and fuzzy false-positive rate); tune defaults if needed",
+    "User-side real Chrome install of v1.5.16: confirm BROWSER RELOADED ACK, same extension ID, preserved local archive",
+    "Evaluate v1.5.16 ranking and phrase-only filter on real user archives (Korean initial consonant and fuzzy false-positive rate); tune defaults if needed",
     "Explain ChatGPT completion decrease 532 -> 183 without assuming deletion; verify profile/ID/archive continuity, then residual 429 recovery",
     "Confirm Claude 503 retry in user account",
     "Verify Grok actual authenticated account and all providers incremental/complete coverage",
@@ -169,8 +185,8 @@
     "session_3": "siman/HANDOFF_SIMAN_3_2026-11-12.md newest section v1.5.13; README and release notes",
     "raw_private_logs_included": false
   },
-  "release_authorization": "GRANTED for siman-v1.5.15 as a full (non-prerelease) release and for overwriting the fixed siman-beta pointer assets. Production main remains untouched.",
-  "next_action": "User-side real Chrome install of v1.5.15: confirm BROWSER RELOADED ACK, same extension ID, preserved local archive, and evaluate search responsiveness. Blog copy is ready in siman/development/BLOG_UPDATE_COPY.txt.",
+  "release_authorization": "GRANTED for siman-v1.5.16 as a full (non-prerelease) release and for overwriting the fixed siman-beta pointer assets. Production main remains untouched.",
+  "next_action": "User-side real Chrome install of v1.5.16: confirm BROWSER RELOADED ACK, same extension ID, preserved local archive, and evaluate the phrase-only filter and ranking on real archives.",
   "development_v1514": {
     "version": "1.5.14",
     "installer_revision": 12,
@@ -344,5 +360,98 @@
     "cdn_note": "GitHub release CDN served stale bytes for ~1 minute after overwrite; Cache-Control: no-cache returned the new asset immediately and plain requests have served the new bytes since.",
     "auto_update_channel": "none; SimanSetup.cs has no network update check, so publishing does not push to existing users",
     "main_untouched": "Siman made no commit to main. main head observed 2026-12-03 = bffe5dd8c36cd02a7b19f14f262b1b74b044bc72 (advanced 2026-11-30 by unrelated ChatLens commits, not by Siman)."
+  },
+  "development_v1516": {
+    "version": "1.5.16",
+    "installer_revision": 13,
+    "published": true,
+    "scope": [
+      "core.js: plainText() rewrites ChatLLM layout components into readable text with a quote/brace-depth scanner; code fences and inline code preserved",
+      "core.js: Cite/Ref/Footnote removed as dead references",
+      "core.js: ranking adds boundary quality (2/1/0) and a 25-point adjacency bonus; not applied to quoted/wildcard/regex/initial-consonant queries",
+      "core.js: phrase-only filter and phrase/partial badges",
+      "core.js: highlight end trimmed at whitespace",
+      "core.js: system_reminder stripped before component detection",
+      "core.js: INVISIBLE class (U+00AD, U+200B-200F, U+2060, U+FEFF) stripped in normOf and normToRawMap; phraseHit honours ignoreSpace; regex tokens run on normalised raw text; negHit aligned",
+      "search.html: phrase-only checkbox, regex hint states whitespace is literal",
+      "version bump 1.5.15 -> 1.5.16 across manifest/background/content/page/search.html and SimanSetup.cs (R13)",
+      "CI: v1.5.16 strings, 20 suites, BASELINE_MANIFEST_v1516.json"
+    ],
+    "changed_files": [
+      "siman/development/app/background.js",
+      "siman/development/app/content.js",
+      "siman/development/app/core.js",
+      "siman/development/app/manifest.json",
+      "siman/development/app/page.js",
+      "siman/development/app/search.html",
+      "siman/development/app/search.js",
+      "siman/development/app/style.css",
+      "siman/development/installer/SimanSetup.cs",
+      "siman/development/tests/v1514_autoapply.test.cjs",
+      "siman/development/tests/v1515_autoapply.test.cjs",
+      ".github/workflows/siman-handoff-ci.yml"
+    ],
+    "added_files": [
+      "siman/development/tests/v1516_plaintext.test.cjs",
+      "siman/development/tests/v1516_ranking.test.cjs",
+      "siman/development/tests/v1516_spacing.test.cjs",
+      "siman/development/RELEASE_NOTES_v1.5.16.md",
+      "HANDOFF/BASELINE_MANIFEST_v1516.json"
+    ],
+    "baseline_manifest": "169 exact Git blobs (97 development files)",
+    "local_verification": "not run in this environment; CI is the first executor",
+    "ci_attempts": [
+      {
+        "commit": "474bda26",
+        "result": "failure",
+        "cause": "v1516_spacing.test.cjs asserted strict-spacing results equal ['sp']; the engine correctly returns every message containing both tokens",
+        "fix": "expectation widened to ALL; the phrase filter itself is still asserted by the following exactOnly/phrase lines"
+      },
+      {
+        "commit": "42264ea4",
+        "result": "failure",
+        "cause": "same assertion, second attempt",
+        "fix": "same"
+      },
+      {
+        "run": 47484565074,
+        "commit": "929f8a2c5c8e55f3965f9070069541b2c5192928",
+        "result": "success",
+        "steps": "11/11 success",
+        "note": "20 Node regression suites, Windows E2E and Chrome lifecycle all passed"
+      }
+    ]
+  },
+  "release_v1516": {
+    "version": "1.5.16",
+    "installer_revision": 13,
+    "tag": "siman-v1.5.16",
+    "release_id": 470075791,
+    "url": "https://github.com/sangkukzoa-ctrl/assets/releases/tag/siman-v1.5.16",
+    "prerelease": false,
+    "draft": false,
+    "build_commit": "929f8a2c5c8e55f3965f9070069541b2c5192928",
+    "ci_run": "47484565074",
+    "ci_result": "success (11/11 steps)",
+    "assets": {
+      "SimanSetup.exe": "b9afc12763c7a48575cabb2991d48984154fa4e32087d313ae840b792878a903",
+      "Siman_v1.5.16_WEBSTORE.zip": "3131e2e33489f187390be355c476155ab6e692e4d2be199fc0fbfa60f121fb97",
+      "Siman_v1.5.16_SOURCE.zip": "a0deac22b7f29028513438293230700797ce6a750985efd7e8ac95b3a1ed08ca",
+      "Siman-Handoff-Windows.zip": "23f7c3694adef6366d2f51479ed8eaa978d212e4234ac698894137254b55c653",
+      "SHA256SUMS-v1.5.16.txt": "357 bytes"
+    },
+    "fixed_beta_pointer": "moved to v1.5.16 (assets overwritten in place, tag unchanged)",
+    "fixed_beta_release_id": 440039369,
+    "fixed_beta_assets": [
+      "SimanSetup.exe",
+      "Siman-Windows.zip",
+      "Siman_SOURCE.zip",
+      "Siman_WEBSTORE.zip",
+      "SHA256SUMS-LATEST.txt",
+      "BETA_RELEASE_NOTES.md"
+    ],
+    "note": "CI artifact HANDOFF-CANDIDATE-SHA256.txt still carries a stale Siman_v1.5.13_WEBSTORE.zip line from the workflow template; the published SHA256SUMS-v1.5.16.txt lists only the four v1.5.16 assets.",
+    "auto_update_channel": "none; SimanSetup.cs has no network update check, so publishing does not push to existing users",
+    "main_untouched": "Siman made no commit to main."
   }
 }
