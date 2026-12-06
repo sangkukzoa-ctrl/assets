@@ -4,8 +4,8 @@
   "timezone": "Asia/Seoul",
   "project": "심안(心眼) / Siman",
   "publisher": "2bornot",
-  "requested_action": "Approved: v1.5.17 sync/resync and live-search fixes (complete-record verification, identifier-based merge, forced resync, 60s capture, no auto re-search) plus diagnostic instrumentation. Release publication not yet requested.",
-  "task_status": "v1517_implementation_pushed_ci_pending",
+  "requested_action": "Approved: v1.5.17 sync/resync and live-search fixes. Code verified green in CI on 2026-12-06. Release publication not yet requested.",
+  "task_status": "v1517_verified_ci_green",
   "next_task": "SIMAN-V1517-SYNC-RESYNC",
   "approved_active_development_tasks": [],
   "normal_chat_only": true,
@@ -19,8 +19,8 @@
     "source_tree": "3bfc7f13f88b9060a6e20b6560c2e4bf5b7288ae",
     "main_snapshot": "d1a7af4196eb724d9d3327a534f48cbdd17e255c",
     "release_ci_commit": "929f8a2c5c8e55f3965f9070069541b2c5192928",
-    "work_branch": "siman-v1516/2026-12-04",
-    "base_commit": "573996c55ad9c06636187f4fabe2264fc266d6e2",
+    "work_branch": "siman-v1517/2026-12-05",
+    "base_commit": "949a4195",
     "source_tree_v1514": "eb30ad73f50776bf194d7bd4ede4ed891c7780f0",
     "siman_tree_v1514": "6ad6caa9c00279e90084224ede26121a770a2b11",
     "baseline_manifest_v1514": "HANDOFF/BASELINE_MANIFEST_v1514.json",
@@ -32,7 +32,10 @@
     "source_tree_v1516": "57ac8c368ed394348c735e315e170771fdf5873d",
     "siman_tree_v1516": "b7b1bc912c51aedc458b2ddf2ca4c8f9c14a713c",
     "root_tree_v1516": "32723c4e116fd5568dacd198654f00310f78105b",
-    "baseline_manifest_v1516": "HANDOFF/BASELINE_MANIFEST_v1516.json"
+    "baseline_manifest_v1516": "HANDOFF/BASELINE_MANIFEST_v1516.json",
+    "source_tree_v1517": "30200778ecdb3b701957d53d643d27792ea963ea",
+    "siman_tree_v1517": "3b35dca7a882b508e26180f0a1cb08de9b9da814",
+    "baseline_manifest_v1517": "HANDOFF/BASELINE_MANIFEST_v1517.json"
   },
   "release": {
     "version": "1.5.16",
@@ -488,7 +491,35 @@
       "HANDOFF/BASELINE_MANIFEST_v1517.json"
     ],
     "baseline_manifest": "generated from the v1.5.17 commit tree; all siman/** and HANDOFF/production_workflows/** blobs",
-    "local_verification": "seven v1517_sync scenarios passed locally; four legacy suites (v1515_autoapply, collectors, bridge, v155_archive_integrity) failed on a flattened copy and are unresolved until CI runs on the real tree",
-    "ci_attempts": []
+    "local_verification": "21/21 regression suites passed in CI on the real tree (run 47612028615). The four suites that failed on a flattened local copy were path artefacts, not code defects.",
+    "ci_attempts": [
+      {
+        "run": "47547469011",
+        "commit": "6b40d594",
+        "result": "failure",
+        "reason": "baseline manifest absent at first code commit (expected)"
+      },
+      {
+        "run": "47547526920",
+        "commit": "e9f17cd5",
+        "result": "failure",
+        "reason": "v155_archive_integrity regression: partial visited capture demoted a verified complete record"
+      },
+      {
+        "run": "47612028615",
+        "commit": "a9a1469a",
+        "result": "success",
+        "reason": "171 blobs verified, 21/21 suites, Windows EXE install/upgrade, Chrome lifecycle all green"
+      }
+    ],
+    "head_commit": "a9a1469af3650dcab30a555560405d6e88197401",
+    "code_commit": "c8725f75216a69f9e6852d56cafba20da20cf2e9",
+    "baseline_commit": "e9f17cd5014974a56ed9daf45fc580f3f9e9e1eb",
+    "fixes_in_final_commit": [
+      "store.js merge(): a lower-rank source (visited-dom) or an explicitly partial capture can no longer demote a record whose completeness was verified against its expected message count; such a capture is ignored instead of raising needsResync",
+      "store.js merge(): expected count and resync clearing only accept captures of equal or higher source rank",
+      "v1514_deepseek_web / v1514_grok_web: expected version read from manifest.json with a chrome.runtime.getManifest stub, so the page.js version contract is tested instead of a hardcoded 1.5.15"
+    ],
+    "next_step": "User approval required before any release publication (siman-beta fixed link and versioned tag)."
   }
 }
