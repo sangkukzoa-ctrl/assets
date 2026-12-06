@@ -19,6 +19,7 @@
 - **최종 수정 내용:** ① `store.js merge()` — 낮은 등급 출처(visited-dom) 또는 스스로 부분임을 밝힌 캡처는 기대 메시지 수로 검증된 완료 기록을 강등하지 못한다. 이런 캡처는 `needsResync`를 세우지 않고 무시한다. ② `expected` 계산과 재수집 해제는 같은 등급 이상의 캡처만 반영한다. ③ `v1514_deepseek_web`·`v1514_grok_web` — 기대 버전을 `manifest.json`에서 읽고 `chrome.runtime.getManifest` 스텁을 넣어, 하드코딩 `1.5.15` 대신 page.js의 버전 계약을 검증한다.
 - **실제 Chrome·Edge·실계정 검증:** 미완료 (사용자 실기 확인 대기)
 - **발행 전 발견·수정:** CI 산출물 `Siman-Handoff-Windows.zip` 안의 `README_INSTALL_BETA.txt`가 아직 "심안(心眼) v1.5.15 Beta"로 시작하고 본문에도 v1.5.15·Beta 표기가 남아 있었다. CI가 `source/README_INSTALL_BETA.txt`를 그대로 복사하기 때문에 코드만 고쳐서는 따라오지 않는 파일이다. 제목에서 버전·Beta 표기를 빼고 "새 코드가 자동 덮어써집니다", "공개판, 무료 배포"로 정리했다. 버전 숫자를 다시 박지 않아 같은 지연이 재발할 여지를 없앴다. 파일명은 CI 경로와 ZIP 레이아웃이 참조하므로 유지했다.
+- **중간 실패 1건(예상된 실패):** `47640617252` (`92b3e5b7`) — README만 고치고 기준선 매니페스트를 아직 재생성하지 않은 커밋이라 3단계 기준선 검증에서 멈췄다. 매니페스트를 맞춘 `768c4c11`에서 전건 통과했다. 이 실패는 설계대로 동작한 것이며 코드 결함이 아니다.
 - **재검증 CI run:** `47640650354` — **success** (11단계 전건, 21개 스위트 PASS, 171 blob 기준선 PASS)
   - https://github.com/sangkukzoa-ctrl/assets/actions/runs/47640650354
   - 산출물 재다운로드 후 `HANDOFF-CANDIDATE-SHA256.txt` 5줄과 실제 파일 해시 전건 일치 확인. ZIP 내 README에서 `1.5.15` 0회·`Beta` 0회 확인.

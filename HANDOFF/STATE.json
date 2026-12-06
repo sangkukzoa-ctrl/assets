@@ -528,6 +528,13 @@
         "commit": "a9a1469a",
         "result": "success",
         "reason": "171 blobs verified, 21/21 suites, Windows EXE install/upgrade, Chrome lifecycle all green"
+      },
+      {
+        "run": "47640617252",
+        "commit": "92b3e5b7",
+        "result": "failure",
+        "reason": "expected: README blob changed but BASELINE_MANIFEST_v1517.json was not regenerated yet, so step 3 baseline verification stopped. Steps 4-11 were skipped.",
+        "fix": "manifest regenerated in 768c4c11; run 47640650354 passed all 11 steps"
       }
     ],
     "head_commit": "768c4c11111787c535715a71e8337b096a9793ca",
