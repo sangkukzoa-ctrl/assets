@@ -59,9 +59,11 @@ assert(!JSON.stringify(transcript).includes('버려진 답변'));
 const older=grok.activeMessages(meta,nodes,responseList,{responseId:old});
 assert.equal(older.messages[1].text,'버려진 답변');
 assert.throws(()=>grok.activeMessages(meta,nodes,{responses:responseList.responses.slice(0,2)}),/누락/);
+const manifest=JSON.parse(read('manifest.json'));
+main.chrome={runtime:{getManifest:()=>manifest}};
 vm.runInContext(read('page.js'),main);
 const ping=main.__SimanRunnerV155.ping();assert.equal(ping.provider,'grok');
-assert.equal(ping.version,'1.5.15');
+assert.equal(ping.version,manifest.version,'page.js must report the manifest version');
 assert.equal(main.__SimanRunnerV155.start().ok,true);
 (async()=>{
  for(let i=0;i<100&&!out.some(x=>x.kind==='DONE'||x.kind==='ERROR');i++)

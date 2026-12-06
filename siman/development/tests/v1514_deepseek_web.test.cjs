@@ -50,8 +50,10 @@ assert.equal(c.messages[1].role,'assistant');
 assert(!JSON.stringify(c).includes('재생성된 별도 분기'),'inactive branch must be excluded');
 assert(!JSON.stringify(c).includes('비공개 추론 생략'),'reasoning fragments must not replace visible response');
 assert(c.url.startsWith('https://chat.deepseek.com/a/chat/s/'));
+const manifest=JSON.parse(source('manifest.json'));
+main.chrome={runtime:{getManifest:()=>manifest}};
 vm.runInContext(source('page.js'),main);
-assert.equal(main.__SimanRunnerV155.ping().version,'1.5.15');
+assert.equal(main.__SimanRunnerV155.ping().version,manifest.version,'page.js must report the manifest version');
 assert.equal(main.__SimanRunnerV155.start().ok,true);
 (async()=>{
  for(let attempts=0;attempts<300&&!outputs.some(x=>x.kind==='DONE');attempts++)

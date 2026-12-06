@@ -25,17 +25,25 @@ function merge(old={},next={}){
   else if(nextCoversOld){o.messages=nm;resync=false}
   else if(oldCoversNext){o.messages=om}
   else{
-   // Two captures describe different slices of the same conversation. Keep the
-   // higher-fidelity source, then flag the record so the next sync re-reads it.
-   const keepNew=rank(next)>rank(old)||(rank(next)===rank(old)&&nm.length>om.length);
-   o.messages=keepNew?nm:om;resync=true;
+   // Two captures describe different slices of the same conversation.
+   // A lower-fidelity capture (visited DOM) must never downgrade a higher-fidelity
+   // record (web API), and a partial capture must never demote a record whose
+   // completeness was already verified against its expected message count.
+   const rn=rank(next),ro=rank(old);
+   const verified=old.complete===true&&Number(old.expected||0)>0&&om.length>=Number(old.expected);
+   if(rn<ro||(verified&&next.complete!==true)){o.messages=om;if(rn<ro)o.source=old.source}
+   else{
+    const keepNew=rn>ro||nm.length>om.length;
+    o.messages=keepNew?nm:om;resync=true;
+   }
   }
  }
  // A capture that proves its own completeness clears a pending re-sync request.
- if(next.complete===true&&(!next.expected||nm.length>=Number(next.expected)))resync=false;
+ // Only a capture of equal or better fidelity may clear it.
+ if(next.complete===true&&rank(next)>=rank(old)&&(!next.expected||nm.length>=Number(next.expected)))resync=false;
  o.needsResync=resync;
  for(const x of ['url','projectName','projectId','title'])if(!next[x]&&old[x])o[x]=old[x];
- o.expected=next.complete===true&&nm.length?Number(next.expected||nm.length):Math.max(Number(old.expected||0),Number(next.expected||0));
+ o.expected=(next.complete===true&&nm.length&&rank(next)>=rank(old))?Number(next.expected||nm.length):Math.max(Number(old.expected||0),Number(next.expected||0));
  const enough=!o.expected||(o.messages?.length||0)>=o.expected;
  o.complete=!!(o.messages?.length&&(old.complete||next.complete)&&enough&&!o.needsResync);
  o.key=o.provider+':'+o.id;
