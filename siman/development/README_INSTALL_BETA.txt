@@ -1,4 +1,4 @@
-심안(心眼) v1.5.15 Beta — Windows / Chrome / Edge
+심안(心眼) — Windows / Chrome / Edge
 개발자: 2bornot
 
 [첫 설치]
@@ -7,7 +7,7 @@
 3. 심안 검색창에서 대화 수집을 시작합니다.
 
 [기존 사용자: 자동 덮어쓰기 업데이트]
-1. 새 SimanSetup.exe를 실행하면 기존 설치 위치에 v1.5.15 코드가 자동 덮어써집니다.
+1. 새 SimanSetup.exe를 실행하면 기존 설치 위치에 새 코드가 자동 덮어써집니다.
 2. 기존 확장프로그램을 삭제하거나 재등록하지 않습니다. 원문 JSON 백업/복원도 필요하지 않습니다.
 3. 설치 관리자가 Chrome/Edge의 기존 심안 확장을 자동 재시작하고 실행 확인 ACK를 검사합니다. ACK 실패 시 진단 로그를 확인합니다.
 4. 기존 검색 색인과 대화 원문은 브라우저 확장프로그램 ID에 연결된 저장소에 그대로 남습니다.
@@ -38,7 +38,7 @@ Gemini는 로그인된 공식 웹의 계정 수집을 지원하며, 고급 메�
 ChatGPT 429 이후에는 심안 검색창과 ChatGPT 탭을 열어두면 제한 해제 후 로컬 목록에서 남은 원문을 자동 재개합니다. 429 반복으로 완료까지 시간이 걸릴 수 있습니다.
 
 [배포 / 보안]
-공개 테스트판(Beta), 무료 배포, 공식 GitHub: https://github.com/sangkukzoa-ctrl/assets/releases/tag/siman-beta
+공개판, 무료 배포, 공식 GitHub: https://github.com/sangkukzoa-ctrl/assets/releases/tag/siman-beta
 Windows 서명 및 Chrome Web Store 정식 게시 전으로 브라우저 개발자 모드가 필요합니다.
 
 [새로운 설치 적용 경로]
