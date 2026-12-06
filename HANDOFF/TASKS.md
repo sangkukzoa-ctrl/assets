@@ -2,7 +2,7 @@
 
 ## 승인된 활성 개발
 
-**SIMAN-V1517-SYNC-RESYNC** — 코드·CI 완료, 공개 발행 승인 대기 (2026-12-06)
+**SIMAN-V1517-SYNC-RESYNC** — 완료·발행됨 (2026-12-06)
 
 - **사용자 요청:** ① 대화의 일부만 검색됨(원 대화와 싱크 불일치) ② 대화를 열어두면 검색이 실시간으로 갱신됨. 두 문제가 v1.5.16에서도 남아 있음. 로그로 판별이 안 되면 다음 패치에서 판별 가능한 로그를 출력할 것.
 - **승인 범위:** 수집·저장·검색 계층, 고급 설정 UI, 버전 표기, 설치 관리자 리비전, 진단 로그, CI/기준선, 릴리스 노트. 확장 ID·설치 경로·고정 배포 주소·저장 데이터는 변경 금지.
@@ -11,17 +11,26 @@
 - **변경 파일:** `app/content.js`, `app/manifest.json`, `app/page.js`, `app/search.html`, `app/search.js`, `app/store.js`, `installer/SimanSetup.cs`, `.github/workflows/siman-handoff-ci.yml`
 - **추가 파일:** `tests/v1517_sync.test.cjs`, `RELEASE_NOTES_v1.5.17.md`, `HANDOFF/BASELINE_MANIFEST_v1517.json`
 - **기준선:** `HANDOFF/BASELINE_MANIFEST_v1517.json` — v1.5.17 커밋 트리에서 생성. 171 blob / 개발 트리 `30200778`. v1.5.13~v1.5.16 기록은 그대로 보존.
-- **마지막 commit:** `a9a1469af3650dcab30a555560405d6e88197401` (코드 `c8725f75`, 기준선 `e9f17cd5`)
+- **마지막 commit:** `768c4c11111787c535715a71e8337b096a9793ca` (README 수정 `92b3e5b7`, 매니페스트 재생성 `768c4c11`; 그 이전 코드 `c8725f75`, 기준선 `e9f17cd5`, 상태 기록 `a9a1469a`)
 - **CI run:** `47612028615` — **success** (2026-12-06T05:13:38Z, 11단계 전건 success)
   - https://github.com/sangkukzoa-ctrl/assets/actions/runs/47612028615
   - 기준선 PASS 171 exact Git blobs / 21개 스위트 PASS / EXE 컴파일·최초 설치·제자리 갱신·사용자 파일 보존·반복 갱신(확장 파일 39개) / Chrome for Testing v1.5.13→v1.5.17 동일 ID 백그라운드 ACK / 후보 artifact만, 발행 없음
 - **직전 실패 2건과 원인:** `47547469011`은 첫 코드 커밋에 기준선 매니페스트가 없어 1단계에서 실패(예상된 실패). `47547526920`은 `v155_archive_integrity` 회귀 — 부분 캡처가 검증된 완료 기록을 강등했다.
 - **최종 수정 내용:** ① `store.js merge()` — 낮은 등급 출처(visited-dom) 또는 스스로 부분임을 밝힌 캡처는 기대 메시지 수로 검증된 완료 기록을 강등하지 못한다. 이런 캡처는 `needsResync`를 세우지 않고 무시한다. ② `expected` 계산과 재수집 해제는 같은 등급 이상의 캡처만 반영한다. ③ `v1514_deepseek_web`·`v1514_grok_web` — 기대 버전을 `manifest.json`에서 읽고 `chrome.runtime.getManifest` 스텁을 넣어, 하드코딩 `1.5.15` 대신 page.js의 버전 계약을 검증한다.
 - **실제 Chrome·Edge·실계정 검증:** 미완료 (사용자 실기 확인 대기)
-- **공개 발행 승인:** 아직 없음. 발행은 사용자 승인 후 `siman-beta` 고정 링크와 버전 태그로 진행한다.
+- **발행 전 발견·수정:** CI 산출물 `Siman-Handoff-Windows.zip` 안의 `README_INSTALL_BETA.txt`가 아직 "심안(心眼) v1.5.15 Beta"로 시작하고 본문에도 v1.5.15·Beta 표기가 남아 있었다. CI가 `source/README_INSTALL_BETA.txt`를 그대로 복사하기 때문에 코드만 고쳐서는 따라오지 않는 파일이다. 제목에서 버전·Beta 표기를 빼고 "새 코드가 자동 덮어써집니다", "공개판, 무료 배포"로 정리했다. 버전 숫자를 다시 박지 않아 같은 지연이 재발할 여지를 없앴다. 파일명은 CI 경로와 ZIP 레이아웃이 참조하므로 유지했다.
+- **재검증 CI run:** `47640650354` — **success** (11단계 전건, 21개 스위트 PASS, 171 blob 기준선 PASS)
+  - https://github.com/sangkukzoa-ctrl/assets/actions/runs/47640650354
+  - 산출물 재다운로드 후 `HANDOFF-CANDIDATE-SHA256.txt` 5줄과 실제 파일 해시 전건 일치 확인. ZIP 내 README에서 `1.5.15` 0회·`Beta` 0회 확인.
+- **공개 발행:** 완료 (2026-12-06)
+  - 정식 릴리스 `siman-v1.5.17` — release id `471155575`, prerelease 아님, 대상 커밋 `768c4c11`
+  - 고정 링크 `siman-beta` — release id `440039369`, 기존 자산 6개 삭제 후 v1.5.17 자산 6개 재업로드, 제목 `(v1.5.17)`로 갱신. 태그는 종전과 같이 `7a893401`(2026-11-10)을 그대로 둔다.
+  - 자산: `SimanSetup.exe` `af2c9930…`, `Siman-Windows.zip` `2553e390…`, `Siman_SOURCE.zip` `be5b7706…`, `Siman_WEBSTORE.zip` `41b12f4a…`, `SHA256SUMS-LATEST.txt`, `BETA_RELEASE_NOTES.md`
+  - 두 릴리스의 자산 digest 동일. 고정 링크에서 익명 다운로드해 크기·해시 일치 확인.
+- **실기 확인 대기:** 설치 후 `setup.log`의 `BROWSER RELOADED:` ACK, 확장 ID 연속성, 로컬 아카이브 보존, 그리고 실제 기록에서 ① 일부만 나오는 문제 ② 실시간 검색 문제가 사라졌는지. 남아 있으면 `SEARCH_SUBMIT`·`SEARCH_RESULT`·`RECORD_OVERWRITE` 줄을 확인한다.
 
 ## 승인된 활성 개발
-없음. v1.5.16이 정식 릴리스로 발행되고 고정 배포 링크까지 v1.5.16으로 교체되어, 승인된 활성 개발 과제는 모두 종료됐다.
+없음. v1.5.17이 정식 릴리스로 발행되고 고정 배포 링크까지 v1.5.17로 교체되어, 승인된 활성 개발 과제는 모두 종료됐다. 남은 것은 사용자 실기 확인이다.
 
 **SIMAN-V1516-SEARCH-FIX** — 완료 (2026-12-05) — 레이아웃 태그 평문 변환, 죽은 참조 제거, 검색 순위·구문 일치 필터, 보이지 않는 문자·정규식 공백 처리. CI success, 정식 릴리스 발행, 고정 링크 교체 완료.
 
