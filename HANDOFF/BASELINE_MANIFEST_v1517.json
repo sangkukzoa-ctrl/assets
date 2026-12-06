@@ -2,9 +2,9 @@
   "schema_version": 1,
   "repository": "sangkukzoa-ctrl/assets",
   "main_snapshot": "bffe5dd8c36cd02a7b19f14f262b1b74b044bc72",
-  "release_ci_commit": "c8725f75216a69f9e6852d56cafba20da20cf2e9",
-  "siman_tree": "3b35dca7a882b508e26180f0a1cb08de9b9da814",
-  "development_tree": "30200778ecdb3b701957d53d643d27792ea963ea",
+  "release_ci_commit": "92b3e5b706a1c1bbf5e281470a6ca21abb7754fd",
+  "siman_tree": "d367d7eddf6c4c30a9ce0485fcd8227085bdb1f3",
+  "development_tree": "456b63f513c387a64f90148b73dd4787d97d25a9",
   "purpose": "Immutable v1.5.17 handoff snapshot. Files are exact Git blobs of this branch; prior workflows are inert reference copies. This manifest is not a release checksum list. release_ci_commit records the branch HEAD the baseline was generated from (the baseline commit is its child). The v1.5.13, v1.5.14, v1.5.15 and v1.5.16 records are kept unchanged as history.",
   "files": [
     {
@@ -216,8 +216,8 @@
     },
     {
       "path": "siman/development/README_INSTALL_BETA.txt",
-      "git_blob_sha": "28020815f21b1eddbd1d9c652f8ffab8c3b1b439",
-      "bytes": 3953
+      "git_blob_sha": "0745efcf96050094a0f2529bbe1cc276c660e1d2",
+      "bytes": 3920
     },
     {
       "path": "siman/development/RELEASE_NOTES_v1.5.10.md",
