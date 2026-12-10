@@ -1,3 +1,46 @@
+# ChatLens OCR v0.5.1 — public beta (Windows x64)
+
+**Published:** 2026-12-10 · **Developer:** 2bornot · © 2026 2bornot · MIT License for original application source.
+
+**Release page:** https://github.com/sangkukzoa-ctrl/assets/releases/tag/chatlens-v0.5.1
+**Fixed download:** https://github.com/sangkukzoa-ctrl/assets/releases/tag/chatlens-beta
+**Build run:** https://github.com/sangkukzoa-ctrl/assets/actions/runs/46408929045
+**Publish run:** https://github.com/sangkukzoa-ctrl/assets/actions/runs/48537188867
+**Source:** `f39266d68ad3513f019001aef1080c41c9da85a0`
+
+## 변경 사항
+
+- 어두운 배경 패널의 문단 판독 추가. 독립 검증 12장에서 오류 673 → 144 (약 79% 감소), CER 42.8% → 9.2%.
+- 밝은 화면과 기존 코퍼스는 출력 유지. 144장 대조에서 퇴행 0장, 모드 변경 0장.
+- 기존 오프라인 OCR, 일괄 판독, 선택영역, TXT/JSON, 디버그 기능 유지.
+
+## 검증
+
+- 144장 대조 게이트(공개 30 + 스트레스 84 + 어두운 패널 30): 퇴행 0, 개선 9장(전부 어두운 패널 구조), 오류가 늘어난 행 0, 모드 변경 0.
+- 개인 GT 166장 회귀: 166/166 처리, 실패 0, 채점 143장, 완전일치 3장, 빈 이미지 오검출 0.
+- 가중 리터럴 CER **0.514945** (29,563 edits / 57,410 ref chars).
+
+## 명시하지 않는 것
+
+- **전체 인식률 향상을 주장하지 않습니다.** 개인 GT 166장 가중 리터럴 CER 51.49%는 v0.5.0-rc.4(51.49%)·v0.4.25(51.56%)와 사실상 같습니다. 이번 릴리스의 실질 가치는 어두운 화면 판독 개선입니다.
+- 개인 GT 측정에 쓰인 EXE는 같은 소스에서 개인 리포에 재빌드한 것으로, 배포 바이너리와 바이트 동일하지 않습니다. PyInstaller 출력은 재현 가능하지 않습니다.
+- Windows Authenticode 코드서명은 **미적용**입니다. 알 수 없는 게시자/SmartScreen 경고가 나타날 수 있습니다.
+
+## 아티팩트
+
+| 파일 | 크기 | SHA256 |
+|---|---|---|
+| ChatLensOCR.exe | 309,798,123 | `2b4872f15f164ee8d520ee0e2549e3f3eb8276948ecbf03062034a0d2df76811` |
+| ChatLensOCR-Windows-x64.zip | 308,673,315 | `c8cac0373614a1620ee8d039779f1bd30ebbf2ed739dd615c626ca6157c33692` |
+| BETA_RELEASE_NOTES.md | 1,974 | `9571a0b9538a49adf3852eabda67b578b0b9f9a45bfef105b828ad075df56a5f` |
+| RELEASE_VERIFICATION.json | 2,140 | `541c704a922bf7a7c29d0fac5c091301803fab28799396f845ca566f757829e6` |
+| SHA256SUMS-LATEST.txt | 176 | `d778041ccd22d417f28504e57f6e3ad89b998659386cd15cdf44413d345c26c5` |
+| ChatLensOCR_SOURCE.zip | 229,051 | `652e92be4f5b8d45a0251de9e41ca5dc179136ce4cef76e6b3ad5fb14d18eddc` |
+
+이전 공개본(v0.5.0)은 `chatlens-v0.5.0-public-archive-20261210`에 5개 파일 그대로 보존되어 있습니다.
+
+---
+
 # ChatLens OCR v0.4.6 — 8/8 release candidate, not public stable
 
 **Developer and copyright:** 2bornot · © 2026 2bornot · MIT License for original application source.
