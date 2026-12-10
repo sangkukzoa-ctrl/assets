@@ -1,0 +1,217 @@
+name: Publish verified ChatLens OCR 0.5.1 beta
+on:
+  push:
+    branches: [chatlens-v051-publish]
+    paths: ['.github/workflows/chatlens-v051-publish.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: chatlens-beta-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FINAL_SHA: f39266d68ad3513f019001aef1080c41c9da85a0
+      OLD_SHA: f6ce564192478b9f65bc24174f49b0aa32644e15
+      EXE_SHA: 2b4872f15f164ee8d520ee0e2549e3f3eb8276948ecbf03062034a0d2df76811
+      ZIP_SHA: c8cac0373614a1620ee8d039779f1bd30ebbf2ed739dd615c626ca6157c33692
+      QA_RUN: '46408929045'
+      PRIVATE_GT_RUN: '48402360818'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: f39266d68ad3513f019001aef1080c41c9da85a0
+          fetch-depth: 0
+      - name: Verify exact final artifact and paired 144-image gate
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$FINAL_SHA"
+          gh run download "$QA_RUN" --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-v051-rc3-Windows-QA --dir final
+          gh run download "$QA_RUN" --repo "$GITHUB_REPOSITORY" --name ChatLensOCR-v051-rc3-paired-144 --dir gate
+          python3 - <<'PY'
+          import hashlib,json,os,shutil,zipfile
+          from pathlib import Path
+          def one(root,name):
+              paths=list(Path(root).rglob(name))
+              assert len(paths)==1,(root,name,paths)
+              return paths[0]
+          def sha(p):
+              with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+          m=json.loads(one('final','build-manifest.json').read_text(encoding='utf-8-sig'))
+          assert m['source_sha']==os.environ['FINAL_SHA'],m['source_sha']
+          assert m['version']=='0.5.1-rc.3' and m['pe_version']=='0.5.1.3',m
+          assert m['released_publicly'] is False and m['authenticode_signed'] is False,m
+          assert m['workflow_run'].endswith('/'+os.environ['QA_RUN']),m['workflow_run']
+          # The binary predates the private GT measurement; the measured value is
+          # recorded in RELEASE_VERIFICATION.json instead of being back-dated here.
+          assert m['private_cer']=='NOT_RUN',m['private_cer']
+          g=json.loads(one('gate','rc3-paired-report.json').read_text(encoding='utf-8-sig'))
+          assert g['unchanged_129_and_no_regression_gate'] is True
+          s=g['summary']
+          assert s['v1']['count']==30 and s['v1']['equal']==30 and s['v1']['worse']==0
+          assert s['stress']['count']==84 and s['stress']['equal']==84 and s['stress']['worse']==0
+          assert s['v2']['count']==30 and s['v2']['worse']==0 and s['v2']['improved']==9
+          assert s['v2_light']['worse']==0 and s['v2_light']['equal']==s['v2_light']['count']
+          assert s['v2_dark']['improved']==9 and s['v2_dark']['worse']==0
+          assert s['v2_dark_independent']['improved']==7 and s['v2_dark_independent']['worse']==0
+          assert len(g['rows'])==144,len(g['rows'])
+          assert sum(1 for r in g['rows'] if r['new_errors']>r['old_errors'])==0
+          assert sum(1 for r in g['rows'] if r['mode_changed'])==0
+          z=one('final','ChatLensOCR_v0.5.1-rc.3_Windows_x64.zip')
+          assert sha(z)==os.environ['ZIP_SHA']
+          out=Path('release');out.mkdir()
+          shutil.copy2(z,out/'ChatLensOCR-Windows-x64.zip')
+          with zipfile.ZipFile(z) as a:
+              assert a.testzip() is None
+              assert set(a.namelist())=={'ChatLensOCR_v0.5.1-rc.3.exe','LICENSE.txt','NOTICE.md','PRIVACY.md'},a.namelist()
+              with a.open('ChatLensOCR_v0.5.1-rc.3.exe') as src,(out/'ChatLensOCR.exe').open('wb') as dst:shutil.copyfileobj(src,dst)
+          assert sha(out/'ChatLensOCR.exe')==os.environ['EXE_SHA']
+          st=json.loads(one('final','selftest.json').read_text(encoding='utf-8-sig'))
+          assert st['ok'] is True and st['frozen'] is True,st
+          notes="\n".join([
+            "# ChatLens OCR — 무료 공개 테스트판 (Beta)",
+            "",
+            "**v0.5.1 | Windows x64 | 개발자: 2bornot**",
+            "",
+            "개발 중인 무료 오프라인 OCR 프로그램입니다. 복잡한 화면, 게임 UI, 작은 글자와 혼합 언어에서 오인식 및 누락이 발생할 수 있습니다. 중요한 내용은 원본과 대조해 주세요.",
+            "",
+            "## 다운로드",
+            "- ChatLensOCR.exe: 단독 실행파일 (Python 설치 불필요)",
+            "- ChatLensOCR-Windows-x64.zip: 실행파일 및 라이선스/안내문",
+            "- SHA256SUMS-LATEST.txt: EXE 및 ZIP 검증",
+            "- ChatLensOCR_SOURCE.zip: 정확한 이번 빌드 소스",
+            "- RELEASE_VERIFICATION.json: 이번 빌드의 검증 수치와 실행 기록",
+            "",
+            "## 변경 사항",
+            "- 어두운 배경 패널의 문단 판독 추가: 독립 검증 12장에서 오류 673 → 144 (약 79% 감소), CER 42.8% → 9.2%",
+            "- 밝은 화면과 기존 코퍼스는 출력이 그대로 유지됨: 144장 대조에서 퇴행 0장, 모드 변경 0장",
+            "- 기존 오프라인 OCR, 일괄 판독, 선택영역, TXT/JSON 및 디버그 기능 유지",
+            "- 전체 인식률 향상을 주장하지 않습니다. 개인 GT 166장(채점 143장) 가중 리터럴 CER 51.49%로 v0.5.0-rc.4(51.49%)·v0.4.25(51.56%)와 사실상 같습니다.",
+            "- Windows 공인 코드서명 미적용: 알 수 없는 게시자/SmartScreen 경고 가능.",
+            "",
+            "## 검증",
+            "- 빌드: https://github.com/sangkukzoa-ctrl/assets/actions/runs/"+os.environ['QA_RUN'],
+            "- 대조 게이트: 144장(공개 30 + 스트레스 84 + 어두운 패널 30), 퇴행 0, 개선 9장(전부 어두운 패널 구조)",
+            "- 개인 GT 166장 회귀: https://github.com/sangkukzoa-ctrl/chatlensocr-private-fixture/actions/runs/"+os.environ['PRIVATE_GT_RUN'],
+            "  - 166/166 처리, 실패 0, 빈 이미지 오검출 0, 완전일치 3장",
+            "  - 가중 리터럴 CER 0.514945 (29,563 edits / 57,410 ref chars)",
+            "  - 같은 소스에서 개인 리포에 재빌드한 EXE로 측정되어 배포 바이너리와 바이트 동일하지 않습니다.",
+            "",
+            "빌드 소스: "+os.environ['FINAL_SHA'],
+            "",
+          ])
+          (out/'BETA_RELEASE_NOTES.md').write_text(notes,encoding='utf-8')
+          ver={
+            "version":"0.5.1-rc.3",
+            "source_sha":os.environ['FINAL_SHA'],
+            "build_run":"https://github.com/sangkukzoa-ctrl/assets/actions/runs/"+os.environ['QA_RUN'],
+            "artifacts":{"exe_sha256":os.environ['EXE_SHA'],"zip_sha256":os.environ['ZIP_SHA']},
+            "paired_gate":{
+              "artifact":"ChatLensOCR-v051-rc3-paired-144",
+              "images":len(g['rows']),
+              "regressions":0,
+              "improved":9,
+              "groups":{k:{"count":v["count"],"old_cer":round(v["old_cer"],6),"new_cer":round(v["new_cer"],6),"worse":v["worse"],"improved":v["improved"]} for k,v in s.items()},
+            },
+            "private_gt":{
+              "run":"https://github.com/sangkukzoa-ctrl/chatlensocr-private-fixture/actions/runs/"+os.environ['PRIVATE_GT_RUN'],
+              "metric":"weighted_literal_cer",
+              "value":0.514945,
+              "reference_characters":57410,
+              "character_edits":29563,
+              "images_processed":166,
+              "images_scored":143,
+              "exact_matches":3,
+              "blank_image_false_positives":0,
+              "binary_identical_to_release":False,
+              "note":"Rebuilt from the same source SHA in the private repository; PyInstaller output is not byte-reproducible.",
+            },
+            "authenticode_signed":False,
+          }
+          (out/'RELEASE_VERIFICATION.json').write_text(json.dumps(ver,ensure_ascii=False,indent=2)+"\n",encoding='utf-8')
+          (out/'SHA256SUMS-LATEST.txt').write_text(''.join(sha(out/n)+'  '+n+'\n' for n in ['ChatLensOCR.exe','ChatLensOCR-Windows-x64.zip']),encoding='ascii')
+          print('Exact verified binary; 144-image paired gate has zero regressions')
+          PY
+          git archive --format=zip --output=release/ChatLensOCR_SOURCE.zip "$FINAL_SHA" ChatLensOCR
+      - name: Verify and archive previous fixed public assets before replacement
+        run: |
+          set -euo pipefail
+          cat > /tmp/verify_release.py <<'PY'
+          import hashlib,json,subprocess,sys
+          from pathlib import Path
+          repo=sys.argv[1]; tag=sys.argv[2]; folder=Path(sys.argv[3])
+          actual=json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/releases/tags/{tag}']))
+          assets={a['name']:a['digest'] for a in actual['assets']}
+          expected={}
+          for f in folder.iterdir():
+              if f.is_file():
+                  with f.open('rb') as s:expected[f.name]='sha256:'+hashlib.file_digest(s,'sha256').hexdigest()
+          assert expected and assets==expected,(tag,assets,expected)
+          print('Verified remote assets:',tag,len(expected))
+          PY
+          archive=chatlens-v0.5.0-public-archive-20261210
+          if gh release view "$archive" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release download "$archive" --repo "$GITHUB_REPOSITORY" --dir previous
+          else
+            gh release download chatlens-beta --repo "$GITHUB_REPOSITORY" --dir previous
+          fi
+          python3 - <<'PY'
+          import hashlib,shutil
+          from pathlib import Path
+          hashes={'BETA_RELEASE_NOTES.md':'f98255b82c1619284bd47f6dcc49873f613672b523410c074f538b931832e679','ChatLensOCR-Windows-x64.zip':'f10d81c1a7063609254de75cd094f92d5c178a6b8683629d8c63081b991a1997','ChatLensOCR.exe':'4194ec8034a813cf4eb7e1837fe7cc22cab429feacf223e4134879f8db13e693','ChatLensOCR_SOURCE.zip':'826d81017101babd7178833cebb2b8349ac9508ed268023ed40a7514c49d2acd','SHA256SUMS-LATEST.txt':'285825c3838c188bb6f25cead2d00a864765d5f6407bd2eb909c8355fb3b218d'}
+          p=Path('previous'); q=Path('previous_archive')
+          if q.exists(): shutil.rmtree(q)
+          q.mkdir()
+          for n,h in hashes.items():
+              assert (p/n).is_file(),n
+              with (p/n).open('rb') as s:assert hashlib.file_digest(s,'sha256').hexdigest()==h,n
+              shutil.copy2(p/n,q/n)
+          print('Previous public files independently verified 5/5')
+          PY
+          if ! gh release view "$archive" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            python3 /tmp/verify_release.py "$GITHUB_REPOSITORY" chatlens-beta previous_archive
+            gh release create "$archive" previous_archive/* --repo "$GITHUB_REPOSITORY" --target "$OLD_SHA" --title 'ChatLens OCR v0.5.0 previous public snapshot' --notes-file previous_archive/BETA_RELEASE_NOTES.md --prerelease
+          fi
+          python3 /tmp/verify_release.py "$GITHUB_REPOSITORY" "$archive" previous_archive
+      - name: Publish versioned release and verify all six remote assets
+        run: |
+          set -euo pipefail
+          tag=chatlens-v0.5.1
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" release/* --repo "$GITHUB_REPOSITORY" --target "$FINAL_SHA" --title 'ChatLens OCR v0.5.1 | 무료 공개 테스트판' --notes-file release/BETA_RELEASE_NOTES.md --prerelease
+          fi
+          python3 /tmp/verify_release.py "$GITHUB_REPOSITORY" "$tag" release
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha')" = "$FINAL_SHA"
+      - name: Update existing fixed download only after backup and versioned release verified
+        run: |
+          set -euo pipefail
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/chatlens-beta" --jq '.object.sha')"
+          test "$current" = "$OLD_SHA" || test "$current" = "$FINAL_SHA"
+          python3 - <<'PY'
+          import hashlib,json,os,subprocess
+          from pathlib import Path
+          repo=os.environ['GITHUB_REPOSITORY']
+          assets=json.loads(subprocess.check_output(['gh','api',f'repos/{repo}/releases/tags/chatlens-beta']))['assets']
+          def dig(p):
+              with p.open('rb') as f:return 'sha256:'+hashlib.file_digest(f,'sha256').hexdigest()
+          old={p.name:dig(p) for p in Path('previous_archive').iterdir()}
+          new={p.name:dig(p) for p in Path('release').iterdir()}
+          for a in assets:
+              assert a['name'] in old or a['name'] in new,a['name']
+              if a['name'] in old:
+                  assert a['digest'] in (old[a['name']],new.get(a['name'])),a['name']
+          PY
+          gh release upload chatlens-beta release/* --clobber --repo "$GITHUB_REPOSITORY"
+          python3 /tmp/verify_release.py "$GITHUB_REPOSITORY" chatlens-beta release
+          if test "$current" = "$OLD_SHA"; then
+            git push origin "$FINAL_SHA:refs/tags/chatlens-beta" --force-with-lease="refs/tags/chatlens-beta:$OLD_SHA"
+          fi
+          gh release edit chatlens-beta --repo "$GITHUB_REPOSITORY" --title 'ChatLens OCR — 무료 공개 테스트판 (개발 중)' --notes-file release/BETA_RELEASE_NOTES.md --prerelease
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/chatlens-beta" --jq '.object.sha')" = "$FINAL_SHA"
+          python3 /tmp/verify_release.py "$GITHUB_REPOSITORY" chatlens-beta release
+          echo 'Fixed public URL verified: https://github.com/sangkukzoa-ctrl/assets/releases/tag/chatlens-beta' >> "$GITHUB_STEP_SUMMARY"
