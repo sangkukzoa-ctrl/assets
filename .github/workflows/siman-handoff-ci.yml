@@ -43,13 +43,16 @@ jobs:
           $cs=Get-Content 'siman/development/installer/SimanSetup.cs' -Raw -Encoding UTF8
           if(!$cs.Contains('AppVersion = "'+$v+'"')){throw 'installer AppVersion drifted'}
           $page=Get-Content 'siman/development/app/page.js' -Raw -Encoding UTF8
-          if($page -match 'getManifest\(\)\.version'){throw 'page.js runs in the MAIN world where chrome.runtime does not exist'}
+          $pageCode=[regex]::Replace($page,'(?s)/\*.*?\*/','')
+          if($pageCode -match '(?m)^(?![ \t]*//).*getManifest\(\)\.version'){throw 'page.js runs in the MAIN world where chrome.runtime does not exist'}
           foreach($f in @('page.js','content.js','search.js')){
             $t=Get-Content ('siman/development/app/'+$f) -Raw -Encoding UTF8
             if($t -notmatch 'BUILD_VERSION'){throw "$f does not use the shared build constant"}
           }
           $search=Get-Content 'siman/development/app/search.js' -Raw -Encoding UTF8
-          if(([regex]::Matches($search,'chrome\.tabs\.reload\(')).Count -ne 1){throw 'a tab reload bypasses the nonce-verified helper'}
+          $searchCode=[regex]::Replace($search,'(?s)/\*.*?\*/','')
+          $liveReloads=([regex]::Matches($searchCode,'(?m)^(?![ \t]*//).*chrome\.tabs\.reload\(')).Count
+          if($liveReloads -ne 1){throw "a tab reload bypasses the nonce-verified helper ($liveReloads live call sites)"}
           Write-Host "PASS: version $v consistent across core.js, manifest.json, search.html and SimanSetup.cs"
       - name: Package maintained plain source and extension
         shell: pwsh
