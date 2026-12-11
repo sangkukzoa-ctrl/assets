@@ -1,6 +1,24 @@
-# TASKS — 2026-12-06
+# TASKS — 2026-12-12
 
 ## 승인된 활성 개발
+
+**SIMAN-V1518-BUILD-IDENTITY** — 코드 커밋 완료, CI 검증 대기
+
+- **사용자 요청:** v1.5.17 실사용에서 남은 두 증상 — ① 대화 일부만 검색됨(원 대화와 싱크 불일치) ② 대화를 열어두면 검색이 실시간으로 갱신됨. 더불어 Grok 수집이 매 동기화마다 `Cannot read properties of undefined (reading 'sender')`로 죽는 문제.
+- **승인 범위:** 수집·저장·검색 계층, 버전 표기, 설치 관리자 리비전, CI/기준선, 릴리스 노트. 확장 ID·설치 경로·고정 배포 주소·저장 데이터는 변경 금지.
+- **수용 기준:** 두 세계(격리 월드·페이지 월드)가 하나의 빌드 정체성을 공유 / 페이지 월드에서 `chrome.runtime` 미사용 / 낡은 수집기는 교체 / 탭 새로고침은 논스로 검증 / 부모가 빠진 Grok 응답이 수집을 죽이지 않음 / 본문이 실제로 빠진 응답은 여전히 거부 / CI 22개 스위트 및 버전 일치 검사 통과
+- **브랜치:** `siman-v1518/2026-12-11` (분기 기준 `a1a86f83`)
+- **코드 commit:** `6aeee4d293b40ae8029f86e243ee36f87206cff8`
+- **변경 파일:** `app/core.js`, `app/page.js`, `app/content.js`, `app/search.js`, `app/grok-web.js`, `app/manifest.json`, `app/search.html`, `installer/SimanSetup.cs`, `.github/workflows/siman-handoff-ci.yml`
+- **추가 파일:** `tests/v1518_version.test.cjs`, `RELEASE_NOTES_v1.5.18.md`, `HANDOFF/BASELINE_MANIFEST_v1518.json`
+- **기준선:** `HANDOFF/BASELINE_MANIFEST_v1518.json` — v1.5.18 코드 커밋 트리에서 생성. 173 blob. v1.5.13~v1.5.17 기록은 그대로 보존.
+- **검증 상태:** `v1518_version.test.cjs`의 정적 단언 21건은 실제 파일에 대해 재평가해 전건 통과. Grok 런타임 4건은 픽스처를 `activeMessages()`에 대입해 읽어서 확인했고 node로 실행하지는 않았다. 테스트 파일 자체의 첫 실행자는 CI다.
+- **CI run:** 미실행
+- **실제 Chrome·Edge·실계정 검증:** 미완료
+- **발행:** 미완료. `main` 무변경, 공개 배포 주소는 아직 v1.5.17.
+
+## 이전 과제
+
 
 **SIMAN-V1517-SYNC-RESYNC** — 완료·발행됨 (2026-12-06)
 
