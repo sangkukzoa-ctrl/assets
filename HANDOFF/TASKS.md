@@ -2,20 +2,36 @@
 
 ## 승인된 활성 개발
 
-**SIMAN-V1518-BUILD-IDENTITY** — 코드 커밋 완료, CI 검증 대기
+없음. v1.5.18이 정식 릴리스로 발행되고 고정 배포 링크까지 v1.5.18로 교체되어, 승인된 활성 개발 과제는 모두 종료됐다. 남은 것은 사용자 실기 확인이다.
+
+## 이전 과제
+
+**SIMAN-V1518-BUILD-IDENTITY** — 완료·발행됨 (2026-12-12)
 
 - **사용자 요청:** v1.5.17 실사용에서 남은 두 증상 — ① 대화 일부만 검색됨(원 대화와 싱크 불일치) ② 대화를 열어두면 검색이 실시간으로 갱신됨. 더불어 Grok 수집이 매 동기화마다 `Cannot read properties of undefined (reading 'sender')`로 죽는 문제.
 - **승인 범위:** 수집·저장·검색 계층, 버전 표기, 설치 관리자 리비전, CI/기준선, 릴리스 노트. 확장 ID·설치 경로·고정 배포 주소·저장 데이터는 변경 금지.
 - **수용 기준:** 두 세계(격리 월드·페이지 월드)가 하나의 빌드 정체성을 공유 / 페이지 월드에서 `chrome.runtime` 미사용 / 낡은 수집기는 교체 / 탭 새로고침은 논스로 검증 / 부모가 빠진 Grok 응답이 수집을 죽이지 않음 / 본문이 실제로 빠진 응답은 여전히 거부 / CI 22개 스위트 및 버전 일치 검사 통과
 - **브랜치:** `siman-v1518/2026-12-11` (분기 기준 `a1a86f83`)
 - **코드 commit:** `6aeee4d293b40ae8029f86e243ee36f87206cff8`
+- **기준선 commit:** `8dd34ca6e690de1ebb8469455eaf6f75248ca181`
+- **게이트 수정 commit:** `2f89ae917c0e2b22695e28cf8458bc54d578519b` (브랜치 HEAD)
 - **변경 파일:** `app/core.js`, `app/page.js`, `app/content.js`, `app/search.js`, `app/grok-web.js`, `app/manifest.json`, `app/search.html`, `installer/SimanSetup.cs`, `.github/workflows/siman-handoff-ci.yml`
 - **추가 파일:** `tests/v1518_version.test.cjs`, `RELEASE_NOTES_v1.5.18.md`, `HANDOFF/BASELINE_MANIFEST_v1518.json`
-- **기준선:** `HANDOFF/BASELINE_MANIFEST_v1518.json` — v1.5.18 코드 커밋 트리에서 생성. 173 blob. v1.5.13~v1.5.17 기록은 그대로 보존.
-- **검증 상태:** `v1518_version.test.cjs`의 정적 단언 21건은 실제 파일에 대해 재평가해 전건 통과. Grok 런타임 4건은 픽스처를 `activeMessages()`에 대입해 읽어서 확인했고 node로 실행하지는 않았다. 테스트 파일 자체의 첫 실행자는 CI다.
-- **CI run:** 미실행
-- **실제 Chrome·Edge·실계정 검증:** 미완료
-- **발행:** 미완료. `main` 무변경, 공개 배포 주소는 아직 v1.5.17.
+- **기준선:** `HANDOFF/BASELINE_MANIFEST_v1518.json` — v1.5.18 코드 커밋 트리에서 생성. 173 blob / 개발 트리 `c3a8a454`. v1.5.13~v1.5.17 기록은 그대로 보존.
+- **CI 실패 2건과 원인:** `48823346678`(`6aeee4d2`)과 `48823498190`(`8dd34ca6`) 모두 4단계 버전 일치 검사에서 실패. 게이트가 원문을 그대로 세는데 `search.js` 245번 줄 주석 `// v1.5.18: chrome.tabs.reload() resolves before the new document exists...`가 두 번째 호출로 잡혔다. 실제 호출부는 253번 줄 한 곳뿐이다.
+- **수정 내용:** 게이트를 주석 인식형으로 바꿨다. `/* */` 블록을 먼저 제거하고 `//`로 시작하는 줄은 세지 않는다. `page.js`의 `getManifest().version` 검사에도 같은 처리를 넣었다. 바뀐 파일은 CI 워크플로우 하나(23,424 → 23,667바이트)이고 소스는 한 바이트도 건드리지 않아 173 blob 기준선이 그대로 유효하다.
+- **CI run:** `48843669169` — **success** (전 단계)
+  - https://github.com/sangkukzoa-ctrl/assets/actions/runs/48843669169
+  - 기준선 PASS 173 exact Git blobs / 22개 스위트 PASS / 버전 일치 게이트 PASS / EXE 컴파일·최초 설치·제자리 갱신·사용자 파일 보존·반복 갱신(확장 파일 39개) / Chrome for Testing v1.5.13→v1.5.18 동일 ID 백그라운드 ACK / artifact `Siman-Handoff-v1.5.18-Windows-CI` (726,917 bytes, id 16555600354)
+- **로그 접근 교훈:** 이전에 401이 났던 것은 토큰 권한이 아니라 리다이렉트 처리였다. `actions/runs/{id}/logs`를 `allow_redirects=False`로 받아 302의 `Location`을 인증 헤더 없이 다시 요청하면 로그 ZIP이 내려온다.
+- **공개 발행:** 완료 (2026-12-12)
+  - 정식 릴리스 `siman-v1.5.18` — release id `478646170`, prerelease 아님, 태그 대상 `2f89ae91`
+  - 고정 링크 `siman-beta` — release id `440039369`, 기존 자산 6개 삭제 후 v1.5.18 자산 6개 재업로드, 제목 `(v1.5.18)`로 갱신. 태그는 종전과 같이 `7a893401`(2026-11-10)을 그대로 둔다.
+  - 자산: `SimanSetup.exe` `1195f1d5…`(204,288), `Siman-Windows.zip` `236dfdfd…`(185,135), `Siman_SOURCE.zip` `048559d8…`(269,700), `Siman_WEBSTORE.zip` `885f561b…`(124,982), `SHA256SUMS-LATEST.txt`(333), `BETA_RELEASE_NOTES.md`(3,520)
+  - 웹스토어 ZIP 내 `manifest.json` = 1.5.18 (파일 38개) 확인
+  - 고정 링크에서 익명 다운로드해 `Siman-Windows.zip`·`SimanSetup.exe` 크기·해시 일치 확인
+- **실기 확인 대기:** 설치 후 `setup.log`의 `BROWSER RELOADED:` ACK, 확장 ID 연속성, 로컬 아카이브 보존, 그리고 실제 기록에서 ① 일부만 나오는 문제 ② 실시간 검색 문제가 사라졌는지. 남아 있으면 `SEARCH_SUBMIT`·`SEARCH_RESULT`·`RECORD_OVERWRITE` 줄을 확인한다.
+- **다음 후보:** ChatLLM 301건 고착, ChatGPT 429 백오프, 결과 상한 100건 미표시, 부팅 직후 첫 검색 0건, 정확 일치 기본값.
 
 ## 이전 과제
 
