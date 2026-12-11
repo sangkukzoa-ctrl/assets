@@ -29,7 +29,7 @@ if(applyParams.get('siman_auto_apply')==='1'){
 const $=id=>document.getElementById(id);
 // v1.5.17: one source of truth for the running version. Hardcoded labels made
 // v1.5.16 logs indistinguishable from v1.5.15 and blocked bridge version checks.
-const VERSION=(()=>{try{return chrome.runtime.getManifest().version}catch{return '0.0.0'}})();
+const VERSION=(()=>{try{return String(SimanCore.BUILD_VERSION||chrome.runtime.getManifest().version)}catch{return '0.0.0'}})();
 const PROVIDERS=SimanCore.PROVIDERS;
 const BASE={chatllm:'https://apps.abacus.ai/chatllm/',chatgpt:'https://chatgpt.com/',claude:'https://claude.ai/',deepseek:'https://chat.deepseek.com/',gemini:'https://gemini.google.com/app',grok:'https://grok.com/'};
 let cache=new Map(),hits=[],selected=null,record=null,lastQ='',lastOpts=SimanCore.SEARCH_DEFAULTS,searchId=0,lastStatus='',pendingNewRecords=0;
@@ -242,6 +242,30 @@ $('copyChat').onclick=()=>{if(record)copy('# '+record.title+'\n\n'+record.messag
 function tabMatches(provider,url=''){try{const u=new URL(url);if(SimanCore.providerFromUrl(url)!==provider)return false;return provider!=='chatllm'||u.pathname.startsWith('/chatllm')}catch{return false}}
 async function waitTab(id){let t=await chrome.tabs.get(id);if(t.status==='complete')return;
  await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{chrome.tabs.onUpdated.removeListener(cb);reject(Error('사이트 로딩 시간 초과'))},30000);function cb(tabId,info){if(tabId===id&&info.status==='complete'){clearTimeout(timer);chrome.tabs.onUpdated.removeListener(cb);resolve()}}chrome.tabs.onUpdated.addListener(cb)})}
+// v1.5.18: chrome.tabs.reload() resolves before the new document exists, and a tab
+// that is being reloaded still reports status 'complete' for the OLD document.
+// v1.5.17 therefore inspected the pre-reload page and failed 229ms later.
+// A nonce written into the old document proves the replacement document is live.
+async function reloadTab(id){
+ const nonce='siman'+Date.now().toString(36)+Math.random().toString(36).slice(2);
+ let marked=false;
+ try{const r=await chrome.scripting.executeScript({target:{tabId:id},world:'MAIN',func:(n)=>{window.__simanReloadNonce=n;return true},args:[nonce]});marked=!!r?.[0]?.result}catch{}
+ await chrome.tabs.reload(id);
+ if(!marked){await sleep(1200);await waitTab(id);return}
+ let sawLoading=false;
+ for(let i=0;i<100;i++){
+  await sleep(200);
+  let tab=null;
+  try{tab=await chrome.tabs.get(id)}catch{break}
+  if(tab.status==='loading'){sawLoading=true;continue}
+  if(tab.status==='complete'&&sawLoading)break;
+  let gone=false;
+  try{const r=await chrome.scripting.executeScript({target:{tabId:id},world:'MAIN',func:(n)=>window.__simanReloadNonce!==n,args:[nonce]});gone=!!r?.[0]?.result}catch{}
+  if(gone)break;
+ }
+ await waitTab(id);
+ await sleep(350);
+}
 async function tabFor(p){const all=await chrome.tabs.query({});let t=all.find(x=>tabMatches(p,x.url));if(!t){t=await chrome.tabs.create({url:BASE[p],active:true});await waitTab(t.id)}else if(t.status!=='complete')await waitTab(t.id);return t}
 async function installBridge(tabId){const target={tabId};
  // Inject into BOTH isolated and page worlds, and verify that the version matches.
@@ -261,7 +285,7 @@ async function installBridge(tabId){const target={tabId};
  if(!isolated?.[0]?.result?.ready||!isolated?.[0]?.result?.storage)throw Error('로컬 저장용 스크립트 초기화 실패 · 저장소 의존성 또는 확장 프로그램 재로드 상태 확인');
  const main=await chrome.scripting.executeScript({target,world:'MAIN',func:()=>window.__SimanRunnerV155?.ping()||{ok:false,error:'runner missing'}});
  const ping=main[0]?.result;
- if(!ping?.ok||ping.version!==VERSION)throw Error('수집기 버전 연결 실패: '+(ping?.error||'다른 버전 실행 중'));
+ if(!ping?.ok||ping.version!==VERSION)throw Error('수집기 버전 연결 실패: 확장 '+VERSION+' / 수집기 '+(ping?.version||'없음')+(ping?.error?' · '+ping.error:''));
  // A marker means nothing unless main-world collector can exchange a message with isolated storage.
  const echo=await chrome.scripting.executeScript({target,world:'MAIN',func:async()=>{try{return await window.__SimanRunnerV155.pingStorage()}catch(e){return {ok:false,error:String(e.message||e)}}}});
  const bridge=echo[0]?.result;
@@ -275,19 +299,19 @@ async function prepareConnection(p){
  // Old extension contexts retain stale message handlers. Reload ONCE if a mismatched/no runner exists.
  if(ping?.version!==VERSION){
   await debug('REFRESH',PROVIDERS[p]+' 이전 버전 또는 수집기 없음 — 서비스 탭 자동 새로고침');
-  await chrome.tabs.reload(tab.id);await waitTab(tab.id);reloaded=true;
+  await reloadTab(tab.id);reloaded=true;
  }
  try{ping=await installBridge(tab.id)}
  catch(e){
   if(reloaded)throw e;
   await debug('RECOVER',PROVIDERS[p]+' 연결 재시도: '+e.message,'WARN',p);
-  await chrome.tabs.reload(tab.id);await waitTab(tab.id);ping=await installBridge(tab.id);reloaded=true;
+  await reloadTab(tab.id);ping=await installBridge(tab.id);reloaded=true;
  }
  if((p==='chatllm'||p==='claude')&&!reloaded){
   const snap=await chrome.scripting.executeScript({target:{tabId:tab.id},world:'MAIN',func:()=>window.__SimanNetworkV155?.snapshot()?.templates?.length||0});
   if(!snap[0]?.result){
    await debug('REFRESH',PROVIDERS[p]+' 목록 요청 수집을 위해 탭 새로고침', 'INFO',p);
-   await chrome.tabs.reload(tab.id);await waitTab(tab.id);ping=await installBridge(tab.id);
+   await reloadTab(tab.id);ping=await installBridge(tab.id);
   }
  }
  const live=await probeVersion(tab.id);
@@ -448,7 +472,7 @@ $('repair').onclick=async()=>{
   if(!existing)continue;
   try{await installBridge(existing.id);ok.push(PROVIDERS[p])}
   catch(e){
-   try{await chrome.tabs.reload(existing.id);await waitTab(existing.id);await installBridge(existing.id);ok.push(PROVIDERS[p]+'(재연결)')}
+   try{await reloadTab(existing.id);await installBridge(existing.id);ok.push(PROVIDERS[p]+'(재연결)')}
    catch(err){failed.push(PROVIDERS[p]+': '+err.message)}
   }
  }
@@ -457,7 +481,7 @@ $('repair').onclick=async()=>{
   const list=await chrome.tabs.query({}),existing=list.find(t=>tabMatches(p,t.url));
   if(!existing)continue;
   try{
-   await chrome.tabs.reload(existing.id);await waitTab(existing.id);
+   await reloadTab(existing.id);
    let result=await chrome.scripting.executeScript({target:{tabId:existing.id},world:'ISOLATED',func:()=>!!globalThis.__simanContentV155});
    if(!result?.[0]?.result){
     await chrome.scripting.executeScript({target:{tabId:existing.id},world:'ISOLATED',files:['core.js','store.js','content.js']});

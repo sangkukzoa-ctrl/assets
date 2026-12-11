@@ -1,9 +1,18 @@
-/* 心眼 v1.5.17 — same-origin archive reader, conservative pacing and resumable index. */
+/* 心眼 v1.5.18 — same-origin archive reader, conservative pacing and resumable index. */
 (()=>{'use strict';
-if(window.__simanPageV155)return;
+const C=window.SimanCore;
+// v1.5.18: the page world has no chrome.runtime, so the build identity comes from
+// core.js, which is injected into both worlds. A runner left over from an older
+// build is replaced instead of kept: v1.5.17 returned early on its own marker, so a
+// tab could never leave stale code without a full page reload.
+const VERSION=String(C?.BUILD_VERSION||'');
+if(!VERSION)return;
+const previous=window.__SimanRunnerV155;
+if(previous&&previous.__build===VERSION)return;
+if(previous){try{previous.stop?.()}catch{}}
 window.__simanPageV155=true;
-const VERSION=(()=>{try{return chrome.runtime.getManifest().version}catch{return '0.0.0'}})();
-const TAG='siman-heart-v155',C=window.SimanCore,origin=location.origin,provider=C.providerFromUrl(location.href);
+// A new tag keeps a stale runner from answering the new bridge traffic.
+const TAG='siman-heart-v1518',origin=location.origin,provider=C.providerFromUrl(location.href);
 const PACE_MS=2700,MIN_RETRY_MS=15*60*1000;
 const pending=new Map();let seq=0,running=false,cancelled=false,auth=null,lastRequestAt=0,activeController=null;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -457,6 +466,6 @@ async function run(options={}){if(running)return;running=true;cancelled=false;au
  let result;
  if(provider==='chatgpt')result=await scanChatGPT({resumeOnly:!!options.resumeOnly});else if(provider==='claude')result=await scanClaude();else if(provider==='chatllm')result=await scanChatLLM();else if(provider==='deepseek')result=await scanDeepSeek();else if(provider==='gemini')result=await scanGemini();else if(provider==='grok')result=await scanGrok();else throw Error('해당 서비스는 방문 대화 자동 저장만 지원합니다.');emit('DONE',{result});trace('DONE','발견 '+(result.found||0)+' / 저장 '+(result.read||0)+' / 계정 목록 확인 '+!!result.listComplete)}
  catch(e){if(e.cancelled)emit('DONE',{result:report(0,0,0,0,0,false,{cancelled:true})});else if(e.ratePaused){emit('DONE',{result:report(0,0,0,0,0,false,{paused:true,retryAt:e.retryAt||0})});emit('WARN',{text:'서버 429 요청 제한으로 수집 일시 중지'});}else {trace('FAIL',String(e?.message||e),'ERROR');emit('ERROR',{text:String(e?.message||e)})}}finally{clearInterval(heartbeat);running=false;auth=null}}
-window.__SimanRunnerV155={start:(options={})=>{if(running)return {ok:true,already:true};run(options);return {ok:true}},stop:()=>{cancelled=true;activeController?.abort();return {ok:true}},ping:()=>({ok:true,provider,version:VERSION,running,stage:lastProgress.stage,lastProgressAt}),pingStorage:async()=>{const started=Date.now();const r=await bridge('TEST',{},6500);return {ok:!!r.ok&&!!r.storageReady,latencyMs:Date.now()-started}}};
+window.__SimanRunnerV155={__build:VERSION,start:(options={})=>{if(running)return {ok:true,already:true};run(options);return {ok:true}},stop:()=>{cancelled=true;activeController?.abort();return {ok:true}},ping:()=>({ok:true,provider,version:VERSION,running,stage:lastProgress.stage,lastProgressAt}),pingStorage:async()=>{const started=Date.now();const r=await bridge('TEST',{},6500);return {ok:!!r.ok&&!!r.storageReady,latencyMs:Date.now()-started}}};
 window.addEventListener('message',ev=>{if(ev.source!==window||ev.origin!==origin||ev.data?.tag!==TAG)return;const d=ev.data;if(d.kind==='BRIDGE_REPLY'){pending.get(d.seqId)?.(d);pending.delete(d.seqId)}if(d.kind==='COMMAND'){if(d.action==='START')run();if(d.action==='STOP')cancelled=true}});
 })();

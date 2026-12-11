@@ -1,5 +1,11 @@
 /* 心眼 (Siman): deterministic conversation extraction. No model calls. */
 (function(G){'use strict';
+/* v1.5.18: the single build identity for every world.
+   core.js is the only file injected into BOTH the page world and the isolated
+   world, so this constant is the only version string both sides can read.
+   chrome.runtime.getManifest() does not exist in the MAIN world: v1.5.17 read it
+   there, always fell back to '0.0.0', and every bridge version check failed. */
+const BUILD_VERSION='1.5.18';
 const PROVIDERS={chatllm:'ChatLLM',chatgpt:'ChatGPT',claude:'Claude',gemini:'Gemini',deepseek:'DeepSeek',grok:'Grok'};
 const clean=(x)=>String(x??'').normalize('NFKC').toLocaleLowerCase();
 const val=(o,keys)=>{for(const k of keys){if(o&&o[k]!=null&&o[k]!=='')return o[k]}return null};
@@ -523,6 +529,6 @@ function find(records,query,filters={},limit=300){
  for(const g of res.groups)for(const row of g.rows)out.push({key:row.key,provider:row.provider,title:row.title,projectName:row.projectName,index:row.index,role:row.role,snippet:row.snippet,url:g.url,uid:row.uid});
  return out.slice(0,limit);
 }
-G.SimanCore={PROVIDERS,clean,providerFromUrl,sourceUrl,textFrom,record,msg,chatgpt,claude,chatllm,htmlMessages,parseImport,geminiImport,find,snippet,pickArray,
+G.SimanCore={BUILD_VERSION,PROVIDERS,clean,providerFromUrl,sourceUrl,textFrom,record,msg,chatgpt,claude,chatllm,htmlMessages,parseImport,geminiImport,find,snippet,pickArray,
  plainText,plainOf,search,parseQuery,matchRanges,SEARCH_DEFAULTS,normOf,initialsOf};
 })(globalThis);

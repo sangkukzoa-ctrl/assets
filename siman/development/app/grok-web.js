@@ -33,7 +33,10 @@ function activeMessages(meta,nodes,rawResponses,{responseId=''}={}){
   return ta===tb?(order.get(a)||0)-(order.get(b)||0):ta.localeCompare(tb)
  };
  const preferred=isId(responseId)?responseId.toLowerCase():null;
- function lineage(end){let path=[],seen=new Set();for(let at=end;at&&!seen.has(at);at=parents.get(at)||null){seen.add(at);path.unshift(at)}return path}
+ // v1.5.18: a parent id may point at a response that is not in this payload
+ // (compacted history, deleted branch). Walking into it produced
+ // "Cannot read properties of undefined (reading 'sender')" on every Grok sync.
+ function lineage(end){let path=[],seen=new Set();for(let at=end;at&&!seen.has(at);at=parents.get(at)||null){seen.add(at);if(!responseMap.has(at))break;path.unshift(at)}return path}
  let leaf;
  if(preferred&&responseMap.has(preferred))leaf=preferred;
  else{
@@ -52,6 +55,7 @@ function activeMessages(meta,nodes,rawResponses,{responseId=''}={}){
  const messages=[];
  for(const responseId of selected){
   const r=responseMap.get(responseId);
+  if(!r)continue;
   const role=r.sender==='human'||r.sender==='user'?'user':r.sender==='assistant'?'assistant':'unknown';
   // Search the visible answer, not private chain-of-thought or discarded regenerate branches.
   const content=String(r.message||'').replace(/<grok:render\b[^>]*>[\s\S]*?<\/grok:render>/g,'').trim();

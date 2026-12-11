@@ -1,7 +1,7 @@
 /* Isolation bridge: pass only parsed user-visible conversations to local extension storage. */
-/* v1.5.17: capture is decoupled from UI updates; periodic sweep is 60s and paused while hidden. */
+/* v1.5.18: build identity comes from core.js; capture is decoupled from UI updates. */
 (()=>{'use strict';
-const TAG='siman-heart-v155';
+const TAG='siman-heart-v1518';
 let bootAttempts=0;
 function boot(){
  if(globalThis.__simanContentV155)return;
@@ -20,7 +20,7 @@ function boot(){
   return;
  }
  globalThis.__simanContentV155=true;
-const VERSION=(()=>{try{return chrome.runtime.getManifest().version}catch{return '0.0.0'}})();
+const VERSION=(()=>{try{return String(SimanCore.BUILD_VERSION||chrome.runtime.getManifest().version)}catch{return '0.0.0'}})();
 let disposed=false,observer=null,periodic=null,timer=null;
 function alive(){try{return !disposed&&!!chrome.runtime?.id}catch{return false}}
 function shutdown(){
