@@ -5,7 +5,11 @@
    world, so this constant is the only version string both sides can read.
    chrome.runtime.getManifest() does not exist in the MAIN world: v1.5.17 read it
    there, always fell back to '0.0.0', and every bridge version check failed. */
-const BUILD_VERSION='1.5.18';
+const BUILD_VERSION='1.5.19';
+/* v1.5.19: a phrase hit is a conversation-level signal. v1.5.18 added 25 points to
+   every matching row, so a conversation with five phrase rows outranked one whose
+   sentence was actually intact. The bonus is now applied once per conversation. */
+const PHRASE_BONUS=25;
 const PROVIDERS={chatllm:'ChatLLM',chatgpt:'ChatGPT',claude:'Claude',gemini:'Gemini',deepseek:'DeepSeek',grok:'Grok'};
 const clean=(x)=>String(x??'').normalize('NFKC').toLocaleLowerCase();
 const val=(o,keys)=>{for(const k of keys){if(o&&o[k]!=null&&o[k]!=='')return o[k]}return null};
@@ -444,7 +448,7 @@ function matchText(raw,parsed,opts,key){
  if(!matched)return null;
  if(opts.mode==='or'&&matched===positive)score+=8;
  const phrase=phraseHit(base,pos,opts.ignoreSpace);
- if(phrase)score+=25;
+ if(phrase)score+=PHRASE_BONUS;
  // "구문 일치만" is a filter, not a hint: once the reader types two words they
  // mean the words together, so a message where the words sit far apart is not
  // an answer. A single word has no phrase to require, so the filter is inert.
@@ -508,14 +512,19 @@ function search(records,query,filters,options){
    const sn=makeSnippet(x.text,x.ranges,opts.around);
    return {key:x.key,provider:x.provider,title:x.title,projectName:x.projectName,index:x.index,role:x.role,uid:x.uid,score:x.score,snippet:sn.text,snippetRanges:sn.ranges,phrase:x.phrase,matched:x.matched};
   });
-  const groupScore=(titleRes?60+titleRes.score:0)+rows.reduce((s,x)=>s+Math.min(x.score,40),0)+Math.min(rows.length,10)*3;
+  // Strip the per-row phrase bonus before the per-row cap, then add it back once.
+  const phraseRows=rows.filter(x=>x.phrase).length;
+  const rowScore=rows.reduce((s,x)=>s+Math.min(x.score-(x.phrase?PHRASE_BONUS:0),40),0);
+  const groupScore=(titleRes?60+titleRes.score:0)+rowScore+Math.min(rows.length,10)*3+(phraseRows?PHRASE_BONUS:0);
   groups.push({key:r.key,provider:r.provider,title:r.title,projectName:r.projectName||'',url:r.url||'',updated:r.updated||'',complete:!!r.complete,
    titleMatch:!!titleRes,titleRanges:titleRes?titleRes.ranges:[],messageCount:rows.length,totalMessages:(r.messages||[]).length,
-   score:groupScore,rows:shown,rowsTruncated:rows.length>shown.length});
+   phrase:phraseRows>0,score:groupScore,rows:shown,rowsTruncated:rows.length>shown.length});
  }
- groups.sort((a,b)=>b.score-a.score||String(b.updated).localeCompare(String(a.updated))||String(a.title).localeCompare(String(b.title)));
+ // v1.5.19: conversations holding the sentence the reader typed come first as a block.
+ groups.sort((a,b)=>(b.phrase?1:0)-(a.phrase?1:0)||b.score-a.score||String(b.updated).localeCompare(String(a.updated))||String(a.title).localeCompare(String(b.title)));
  const messageTotal=groups.reduce((s,g)=>s+g.messageCount,0);
- return {groups:groups.slice(0,opts.limit),conversations:groups.length,messageTotal,truncated:groups.length>opts.limit,parsed};
+ const out=groups.slice(0,opts.limit);
+ return {groups:out,conversations:groups.length,messageTotal,truncated:groups.length>opts.limit,parsed,phraseConversations:out.filter(g=>g.phrase).length};
 }
 function matchRanges(text,query,options){
  const opts={...SEARCH_DEFAULTS,...(options||{})};

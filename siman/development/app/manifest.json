@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "심안 (心眼) — AI 대화 통합 검색",
   "short_name": "심안 心眼",
-  "version": "1.5.18",
-  "description": "심안 v1.5.18 — 대화 단위 그룹 검색, 레이아웃 태그 평문 변환, 와일드카드·정규식·초성·퍼지 검색",
+  "version": "1.5.19",
+  "description": "심안 v1.5.19 — 구문 일치 우선 정렬, 적응형 수집 간격, 준비 완료 후 검색, 와일드카드·정규식·초성·퍼지 검색",
   "minimum_chrome_version": "130",
   "permissions": [
     "storage",

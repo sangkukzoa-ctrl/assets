@@ -7,7 +7,7 @@ const applyParams=new URLSearchParams(location.search);
 // v1.5.15: the v1.5.14 one-shot URL shape stays valid. An installer that is
 // already on disk may still open the older URL after the files were replaced,
 // and the v1.5.14 regression suite pins that legacy handshake.
-const APPLY_VERSIONS=['1.5.14','1.5.15','1.5.16','1.5.17'];
+const APPLY_VERSIONS=['1.5.14','1.5.15','1.5.16','1.5.17','1.5.18','1.5.19'];
 if(applyParams.get('siman_auto_apply')==='1'){
  (async()=>{
   const version=String(applyParams.get('version')||'');
@@ -33,6 +33,16 @@ const VERSION=(()=>{try{return String(SimanCore.BUILD_VERSION||chrome.runtime.ge
 const PROVIDERS=SimanCore.PROVIDERS;
 const BASE={chatllm:'https://apps.abacus.ai/chatllm/',chatgpt:'https://chatgpt.com/',claude:'https://claude.ai/',deepseek:'https://chat.deepseek.com/',gemini:'https://gemini.google.com/app',grok:'https://grok.com/'};
 let cache=new Map(),hits=[],selected=null,record=null,lastQ='',lastOpts=SimanCore.SEARCH_DEFAULTS,searchId=0,lastStatus='',pendingNewRecords=0;
+/* v1.5.19: the archive is read once at boot. Until that read finishes a submitted
+   query searches an empty cache and reports "no stored text", which reads as data
+   loss. The controls stay disabled and the counter says what is happening. */
+let searchReady=false;
+function setSearchReady(ready,note){
+ searchReady=!!ready;
+ for(const id of ['query','search','provider','role']){const el=$(id);if(el)el.disabled=!searchReady}
+ if(!searchReady&&note){const h=$('hits');if(h)h.innerHTML='<div class="placeholder">'+note+'</div>'}
+}
+setSearchReady(false,'저장된 원문을 읽는 중입니다. 준비가 끝나면 검색할 수 있습니다.');
 let batchRunning=false,batchStop=false,batchCurrent='',batchCompleted=[];
 const BULK=['chatllm','claude','deepseek','gemini','grok','chatgpt'];
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -135,6 +145,7 @@ function groupCard(g){const card=document.createElement('div');card.className='g
  return card}
 function doSearch(trigger='submit'){const q=$('query').value.trim();lastQ=q;const h=$('hits');const id=++searchId;
  clearNewRecordsNote();
+ if(!searchReady){$('hitCount').textContent='';h.innerHTML='<div class="placeholder">저장된 원문을 아직 읽는 중입니다. 잠시 후 다시 검색하세요.</div>';return}
  if(!q){h.innerHTML='<div class="placeholder">검색어를 입력하고 Enter 또는 검색 버튼을 누르면 저장된 모든 대화 원문에서 찾습니다.</div>';$('hitCount').textContent='';hits=[];return}
  // In-memory cache lets one submitted query search without a worker or repeated disk reads.
  lastOpts=searchOptions();
@@ -146,7 +157,8 @@ function doSearch(trigger='submit'){const q=$('query').value.trim();lastQ=q;cons
  void debug('SEARCH_SUBMIT','트리거 '+trigger+' · 질의 '+q.length+'자 · 토큰 '+q.split(/\s+/).filter(Boolean).length+'개 · 옵션 '+(flags||'기본')+' · 대상 '+cache.size+'건');
  void debug('SEARCH_RESULT','대화 '+res.conversations+' · 메시지 '+res.messageTotal+' · 표시제한 '+String(!!res.truncated)+' · '+Math.round((globalThis.performance?.now?.()||Date.now())-t0)+'ms');
  hits=[];h.replaceChildren();
- $('hitCount').textContent=res.conversations+'개 대화 · '+res.messageTotal+'개 메시지'+(res.truncated?' · 표시 제한':'');
+ const phraseN=Number(res.phraseConversations||0);
+ $('hitCount').textContent='전체 '+cache.size+'개 대화 중 상위 '+res.groups.length+'개 표시 · '+res.messageTotal+'개 메시지'+(phraseN?' · 구문 일치 '+phraseN+'개 대화':'')+(res.truncated?' · 표시 제한':'');
  const note=$('queryNote');
  if(note){const bad=(res.parsed&&res.parsed.errors)||[];
   note.textContent=bad.length?'해석할 수 없는 정규식: '+bad.join(', '):'';note.hidden=!bad.length}
@@ -332,7 +344,10 @@ async function runSync(p,{resumeOnly=false}={}){
   }
   // Reset an orphaned active flag, without clearing the archive.
   await SimanStore.begin(p);
-  const r=await chrome.scripting.executeScript({target:{tabId:tab.id},world:'MAIN',func:(options)=>window.__SimanRunnerV155?.start(options)||{ok:false},args:[{resumeOnly:p==='chatgpt'&&resumeOnly}]});
+  // v1.5.19: hand the pacing state back to the page runner so a resumed run does not
+  // restart at the base interval and immediately hit the same 429.
+  const carry={resumeOnly:p==='chatgpt'&&resumeOnly,rateStreak:Number(previous.last?.[p]?.rateStreak||0),paceMs:Number(previous.last?.[p]?.paceMs||0)};
+  const r=await chrome.scripting.executeScript({target:{tabId:tab.id},world:'MAIN',func:(options)=>window.__SimanRunnerV155?.start(options)||{ok:false},args:[carry]});
   if(!r[0]?.result?.ok)throw Error('수집기 시작 명령에 응답 없음');
   await debug('START',PROVIDERS[p]+' 수집기 시작: tabId='+tab.id,'INFO',p);
   toast(PROVIDERS[p]+' 수집을 시작했습니다.');
@@ -446,6 +461,7 @@ $('autoChatgptResume').onchange=async()=>{
  await chrome.storage.local.set({[AUTO_RESUME_KEY]:autoResumeChatgpt});
  toast(autoResumeChatgpt?'ChatGPT 자동 재개 사용':'ChatGPT 자동 재개 중지');
 };
+let autoResumeStreak=0;
 async function maybeAutoResumeChatGPT(){
  if(!autoResumeChatgpt||autoResumeInFlight||batchRunning)return;
  const status=await SimanStore.getStatus();
@@ -458,11 +474,16 @@ async function maybeAutoResumeChatGPT(){
  autoResumeInFlight=true;autoLastAttemptAt=Date.now();
  try{
   await debug('AUTO_RESUME','ChatGPT 요청 제한 대기 종료 · 저장된 원문부터 수집 재개','INFO','chatgpt');
-  await runSync('chatgpt',{resumeOnly:true});
- }catch(e){await debug('AUTO_RESUME_ERROR',String(e?.message||e),'WARN','chatgpt')}
+  const r=await runSync('chatgpt',{resumeOnly:true});
+  // A run that was already in flight is not a failure; only a real start error counts.
+  autoResumeStreak=(r?.ok||r?.already)?0:autoResumeStreak+1;
+ }catch(e){autoResumeStreak++;await debug('AUTO_RESUME_ERROR',String(e?.message||e),'WARN','chatgpt')}
  finally{autoResumeInFlight=false}
+ // v1.5.19: five failed resumes in a row mean the endpoint is not ready. Stop
+ // retrying on a timer and let the user start the next run explicitly.
+ if(autoResumeStreak>=5){autoResumeChatgpt=false;await chrome.storage.local.set({[AUTO_RESUME_KEY]:false});const box=$('autoChatgptResume');if(box)box.checked=false;await debug('AUTO_RESUME_STOP','자동 재개 5회 연속 실패 · 자동 재개를 중지했습니다. 수집·재개를 직접 실행하세요.','WARN','chatgpt')}
 }
-setInterval(()=>maybeAutoResumeChatGPT().catch(e=>debug('AUTO_RESUME_ERROR',e.message,'WARN','chatgpt')),45000);
+setInterval(()=>maybeAutoResumeChatGPT().catch(e=>debug('AUTO_RESUME_ERROR',e.message,'WARN','chatgpt')),60000);
 $('bulkStart').onclick=runBatch;
 $('bulkStop').onclick=async()=>{if(!batchRunning)return;batchStop=true;await debug('BULK_STOP','일괄수집 중지 요청');if(batchCurrent)await stopRunner(batchCurrent);batchLabel('중지 요청 완료 · 이미 저장된 원문은 유지됩니다.')};
 $('repair').onclick=async()=>{
@@ -543,5 +564,5 @@ chrome.storage.onChanged.addListener((changes,area)=>{if(area!=='local')return;l
 window.addEventListener('error',e=>{debug('UI_ERROR',String(e.message||'알 수 없는 UI 오류'),'ERROR')});
 window.addEventListener('unhandledrejection',e=>{debug('UNHANDLED_PROMISE',String(e.reason?.message||e.reason||'비동기 오류'),'ERROR')});
 debug('UI_BOOT','심안 v'+VERSION+' 검색 화면 시작');
-setInterval(()=>{if(!chrome.runtime?.id){batchLabel('확장프로그램이 갱신되었습니다. 연결을 복구하기 위해 검색 화면을 다시 엽니다.');location.reload();return}renderStatus()},3000);(async()=>{try{await SimanStore.migrate();await loadRecords('boot');await renderStatus()}catch(e){toast('초기 기록 읽기 실패: '+e.message);$('progress').textContent=e.message}})();
+setInterval(()=>{if(!chrome.runtime?.id){batchLabel('확장프로그램이 갱신되었습니다. 연결을 복구하기 위해 검색 화면을 다시 엽니다.');location.reload();return}renderStatus()},3000);(async()=>{try{await SimanStore.migrate();await loadRecords('boot');await renderStatus();setSearchReady(true)}catch(e){toast('초기 기록 읽기 실패: '+e.message);$('progress').textContent=e.message;setSearchReady(true)}})();
 })();

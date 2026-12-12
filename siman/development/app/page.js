@@ -13,7 +13,15 @@ if(previous){try{previous.stop?.()}catch{}}
 window.__simanPageV155=true;
 // A new tag keeps a stale runner from answering the new bridge traffic.
 const TAG='siman-heart-v1518',origin=location.origin,provider=C.providerFromUrl(location.href);
-const PACE_MS=2700,MIN_RETRY_MS=15*60*1000;
+/* v1.5.19: pacing adapts to the endpoint. A fixed 2.7s never slowed down for a
+   server that was already complaining. The interval now widens while responses
+   stay healthy and decays back to base after a healthy response. The 429 floor
+   stays at 15 minutes (v1.5.4 guarantee) and doubles from there to one hour, so
+   a repeated limit is honoured more conservatively, never less. */
+const PACE_BASE_MS=2700,PACE_MAX_MS=15000,PACE_DECAY=0.85;
+const RATE_BASE_MS=15*60*1000,RATE_MAX_MS=60*60*1000;
+const SERVICE_RETRY_MS=15*60*1000;
+let rateStreak=0,paceMs=PACE_BASE_MS;
 const pending=new Map();let seq=0,running=false,cancelled=false,auth=null,lastRequestAt=0,activeController=null;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function emit(kind,data={}){window.postMessage({tag:TAG,kind,provider,...data},origin)}
@@ -46,11 +54,13 @@ async function cancellableWait(ms,stage,counts={}){const until=Date.now()+ms;whi
 async function pacedRequest(path,counts={}){
  if(cancelled)throw Object.assign(Error('수집 중지됨'),{cancelled:true});
  const delta=Date.now()-lastRequestAt;
- if(lastRequestAt&&delta<PACE_MS)await cancellableWait(PACE_MS-delta,'요청 간격 조절',counts);
+ if(lastRequestAt&&delta<paceMs)await cancellableWait(paceMs-delta,'요청 간격 조절',counts);
  lastRequestAt=Date.now();
- try{return await request(path)}catch(err){
+ try{const out=await request(path);rateStreak=0;paceMs=Math.max(PACE_BASE_MS,Math.round(paceMs*PACE_DECAY));return out}catch(err){
   if(err.status!==429)throw err;
-  const delay=Math.max(err.retryAfterMs||0,MIN_RETRY_MS);
+  rateStreak=Math.min(rateStreak+1,8);
+  const backoff=Math.min(RATE_MAX_MS,RATE_BASE_MS*Math.pow(2,rateStreak-1));
+  const delay=Math.max(err.retryAfterMs||0,backoff);
   const retryAt=Date.now()+delay;
   trace('RATE_LIMIT',(provider==='deepseek'?'DeepSeek 웹':'ChatGPT')+' HTTP 429 · 요청 중단 · '+Math.ceil(delay/60000)+'분 뒤 재개 가능','WARN');
   progress('429 제한 · 요청 중단 · 재개 대기',counts.done||0,counts.total||0,{...counts,retryAt,details:'서버 제한이 발생해 추가 요청을 중단했습니다. 이전에 확보한 원문은 유지됩니다. 표시된 시간이 지난 후 수집·재개를 다시 실행하세요.'});
@@ -68,7 +78,7 @@ async function serviceRequest(path,counts={}){
   otherRequestAt=Date.now();
   try{return await request(path)}catch(err){
    if(err.status!==429)throw err;
-   const delay=Math.max(err.retryAfterMs||0,MIN_RETRY_MS*Math.pow(2,attempt));
+   const delay=Math.max(err.retryAfterMs||0,SERVICE_RETRY_MS*Math.pow(2,attempt));
    const retryAt=Date.now()+delay;
    if(attempt>0){const paused=Error((provider==='claude'?'Claude':'ChatLLM')+' 서버 요청 제한 · 다음 재시도 가능 시각 '+new Date(retryAt).toLocaleString());paused.ratePaused=true;paused.retryAt=retryAt;throw paused}
    await cancellableWait(delay,'429 제한 · 자동 재시도 대기',counts);
@@ -94,7 +104,7 @@ async function scanGrok(){
   let body;
   try{body=await g.getJson('/rest/app-chat/conversations?'+params)}
   catch(e){
-   if(e.status===429){pausedError={retryAt:Date.now()+Math.max(MIN_RETRY_MS,e.retryAfterMs||0)};break}
+   if(e.status===429){pausedError={retryAt:Date.now()+Math.max(SERVICE_RETRY_MS,e.retryAfterMs||0)};break}
    if(e.status===401||e.status===403){
     trace('GROK_AUTH','Grok 웹 HTTP '+e.status+' · 계정 인증 필요, 대화 존재 여부 미확인','WARN');
     progress('Grok 계정 로그인 필요 · 대화 수 확인 불가',0,0);
@@ -135,7 +145,7 @@ async function scanGrok(){
     break;
    }
    if(e.status===429){
-    pausedError={retryAt:Date.now()+Math.max(MIN_RETRY_MS,e.retryAfterMs||0)};
+    pausedError={retryAt:Date.now()+Math.max(SERVICE_RETRY_MS,e.retryAfterMs||0)};
     await mark('grok',item.id,'retry','HTTP 429');
     trace('GROK_RATE_LIMIT','Grok 서버 요청 제한 · 추가 요청 중단','WARN');
     break;
@@ -210,7 +220,7 @@ async function scanGemini(){
    else{failed++;await mark('gemini',item.id,'failed','Gemini 웹 원문 저장 실패')}
   }catch(e){
    if(e.status===429){
-    const retryAt=Date.now()+Math.max(MIN_RETRY_MS,e.retryAfterMs||0);
+    const retryAt=Date.now()+Math.max(SERVICE_RETRY_MS,e.retryAfterMs||0);
     pausedError={retryAt};
     await mark('gemini',item.id,'retry','서버 요청 제한');
     trace('GEMINI_RATE_LIMIT','Gemini HTTP 429 · 추가 요청 중단 · '+new Date(retryAt).toLocaleString(),'WARN');
@@ -292,7 +302,8 @@ async function scanDeepSeek(){
   listComplete&&!pausedError&&!cancelled&&!failed&&processed===rows.length,
   {listComplete,paused:!!pausedError,retryAt:pausedError?.retryAt||0,cancelled});
 }
-async function scanChatGPT({resumeOnly=false}={}){
+async function scanChatGPT({resumeOnly=false,rateStreak:carryStreak=0,paceMs:carryPace=0}={}){
+ rateStreak=Math.max(0,Number(carryStreak)||0);paceMs=Math.max(PACE_BASE_MS,Number(carryPace)||PACE_BASE_MS);
  let session=await pacedRequest('/api/auth/session');
  auth=session.accessToken||session.access_token||null;
  const items=new Map(),limit=100;let offset=0,lastSig='',listComplete=false,pausedError=null;
@@ -461,11 +472,13 @@ async function scanChatLLM(){
  return report(rows.length,read,skipped,failed,processed,false,{observedComplete:processed===rows.length&&!failed&&!pausedError&&!cancelled,listComplete,detailVerified:verified,detailPartial:partial,sourceCount:sources.size,paused:!!pausedError,cancelled,retryAt:pausedError?.retryAt||0});
 }
 async function run(options={}){if(running)return;running=true;cancelled=false;auth=null;lastRequestAt=0;let heartbeat=null;
+ // v1.5.19: a resumed run inherits the pacing state the previous run ended with.
+ rateStreak=Math.max(0,Number(options.rateStreak)||0);paceMs=Math.max(PACE_BASE_MS,Number(options.paceMs)||PACE_BASE_MS);
  try{await bridge('TEST',{},7000);trace('BRIDGE_OK','수집기↔로컬 저장소 왕복 통신 확인');progress('수집 시작',0,0);
  heartbeat=setInterval(()=>{if(running&&Date.now()-lastProgressAt>8000)emit('PROGRESS',{...lastProgress,details:'응답 대기 중 · 마지막 단계: '+lastProgress.stage})},10000);
  let result;
- if(provider==='chatgpt')result=await scanChatGPT({resumeOnly:!!options.resumeOnly});else if(provider==='claude')result=await scanClaude();else if(provider==='chatllm')result=await scanChatLLM();else if(provider==='deepseek')result=await scanDeepSeek();else if(provider==='gemini')result=await scanGemini();else if(provider==='grok')result=await scanGrok();else throw Error('해당 서비스는 방문 대화 자동 저장만 지원합니다.');emit('DONE',{result});trace('DONE','발견 '+(result.found||0)+' / 저장 '+(result.read||0)+' / 계정 목록 확인 '+!!result.listComplete)}
- catch(e){if(e.cancelled)emit('DONE',{result:report(0,0,0,0,0,false,{cancelled:true})});else if(e.ratePaused){emit('DONE',{result:report(0,0,0,0,0,false,{paused:true,retryAt:e.retryAt||0})});emit('WARN',{text:'서버 429 요청 제한으로 수집 일시 중지'});}else {trace('FAIL',String(e?.message||e),'ERROR');emit('ERROR',{text:String(e?.message||e)})}}finally{clearInterval(heartbeat);running=false;auth=null}}
+ if(provider==='chatgpt')result=await scanChatGPT({resumeOnly:!!options.resumeOnly,rateStreak,paceMs});else if(provider==='claude')result=await scanClaude();else if(provider==='chatllm')result=await scanChatLLM();else if(provider==='deepseek')result=await scanDeepSeek();else if(provider==='gemini')result=await scanGemini();else if(provider==='grok')result=await scanGrok();else throw Error('해당 서비스는 방문 대화 자동 저장만 지원합니다.');if(result&&typeof result==='object'){result.rateStreak=rateStreak;result.paceMs=paceMs}emit('DONE',{result});trace('DONE','발견 '+(result.found||0)+' / 저장 '+(result.read||0)+' / 계정 목록 확인 '+!!result.listComplete)}
+ catch(e){if(e.cancelled)emit('DONE',{result:{...report(0,0,0,0,0,false,{cancelled:true}),rateStreak,paceMs}});else if(e.ratePaused){emit('DONE',{result:{...report(0,0,0,0,0,false,{paused:true,retryAt:e.retryAt||0}),rateStreak,paceMs}});emit('WARN',{text:'서버 429 요청 제한으로 수집 일시 중지'});}else {trace('FAIL',String(e?.message||e),'ERROR');emit('ERROR',{text:String(e?.message||e)})}}finally{clearInterval(heartbeat);running=false;auth=null}}
 window.__SimanRunnerV155={__build:VERSION,start:(options={})=>{if(running)return {ok:true,already:true};run(options);return {ok:true}},stop:()=>{cancelled=true;activeController?.abort();return {ok:true}},ping:()=>({ok:true,provider,version:VERSION,running,stage:lastProgress.stage,lastProgressAt}),pingStorage:async()=>{const started=Date.now();const r=await bridge('TEST',{},6500);return {ok:!!r.ok&&!!r.storageReady,latencyMs:Date.now()-started}}};
 window.addEventListener('message',ev=>{if(ev.source!==window||ev.origin!==origin||ev.data?.tag!==TAG)return;const d=ev.data;if(d.kind==='BRIDGE_REPLY'){pending.get(d.seqId)?.(d);pending.delete(d.seqId)}if(d.kind==='COMMAND'){if(d.action==='START')run();if(d.action==='STOP')cancelled=true}});
 })();
