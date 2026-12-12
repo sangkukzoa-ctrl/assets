@@ -1,13 +1,13 @@
 name: Siman - handoff Windows regression (NO publication)
 on:
   push:
-    branches: ['siman-handoff/2026-11-28', 'siman-v1514/2026-12-03', 'siman-v1516/2026-12-04', 'siman-v1517/2026-12-05', 'siman-v1518/2026-12-11']
+    branches: ['siman-handoff/2026-11-28', 'siman-v1514/2026-12-03', 'siman-v1516/2026-12-04', 'siman-v1517/2026-12-05', 'siman-v1518/2026-12-11', 'siman-v1519/2026-12-12']
     paths:
       - 'siman/development/**'
       - 'siman/installer-v151r2/SimanSetup.ico.base64'
       - '.github/workflows/siman-handoff-ci.yml'
       - 'tools/verify_baseline.py'
-      - 'HANDOFF/BASELINE_MANIFEST_v1518.json'
+      - 'HANDOFF/BASELINE_MANIFEST_v1519.json'
   workflow_dispatch:
 concurrency:
   group: siman-handoff-ci
@@ -20,16 +20,16 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Verify v1.5.18 source snapshot against its own manifest
+      - name: Verify v1.5.19 source snapshot against its own manifest
         shell: pwsh
         run: |
-          python tools/verify_baseline.py --working-tree --manifest HANDOFF/BASELINE_MANIFEST_v1518.json
-          if($LASTEXITCODE -ne 0){throw 'v1.5.18 baseline integrity failed. The v1.5.13/v1.5.14/v1.5.15/v1.5.16/v1.5.17 records stay untouched; regenerate BASELINE_MANIFEST_v1518.json only for authorized edits.'}
+          python tools/verify_baseline.py --working-tree --manifest HANDOFF/BASELINE_MANIFEST_v1519.json
+          if($LASTEXITCODE -ne 0){throw 'v1.5.19 baseline integrity failed. The v1.5.13/v1.5.14/v1.5.15/v1.5.16/v1.5.17/v1.5.18 records stay untouched; regenerate BASELINE_MANIFEST_v1519.json only for authorized edits.'}
       - name: Verify version consistency across every shipped surface
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          $v='1.5.18'
+          $v='1.5.19'
           $core=Get-Content 'siman/development/app/core.js' -Raw -Encoding UTF8
           $m=[regex]::Match($core,"const BUILD_VERSION='([^']+)'")
           if(!$m.Success){throw 'core.js BUILD_VERSION constant missing'}
@@ -60,14 +60,14 @@ jobs:
           $ErrorActionPreference='Stop'
           New-Item -ItemType Directory -Path dist,source -Force | Out-Null
           Copy-Item -Path 'siman/development/*' -Destination source -Recurse -Force
-          $v='1.5.18'
+          $v='1.5.19'
           $manifest=Get-Content 'source/app/manifest.json' -Raw -Encoding UTF8 | ConvertFrom-Json
           if($manifest.manifest_version -ne 3 -or $manifest.version -ne $v){throw 'Source manifest mismatch'}
           $csharp=Get-Content 'source/installer/SimanSetup.cs' -Raw -Encoding UTF8
-          if(!$csharp.Contains('AppVersion = "1.5.18"')){throw 'Windows installer version mismatch'}
-          Compress-Archive -Path 'source/*' -DestinationPath 'dist/Siman_v1.5.18_SOURCE.zip' -CompressionLevel Optimal -Force
-          Compress-Archive -Path 'source/app/*' -DestinationPath 'dist/Siman_v1.5.18_WEBSTORE.zip' -CompressionLevel Optimal -Force
-          foreach($file in @('Siman_v1.5.18_SOURCE.zip','Siman_v1.5.18_WEBSTORE.zip')){
+          if(!$csharp.Contains('AppVersion = "1.5.19"')){throw 'Windows installer version mismatch'}
+          Compress-Archive -Path 'source/*' -DestinationPath 'dist/Siman_v1.5.19_SOURCE.zip' -CompressionLevel Optimal -Force
+          Compress-Archive -Path 'source/app/*' -DestinationPath 'dist/Siman_v1.5.19_WEBSTORE.zip' -CompressionLevel Optimal -Force
+          foreach($file in @('Siman_v1.5.19_SOURCE.zip','Siman_v1.5.19_WEBSTORE.zip')){
             $z=[IO.Compression.ZipFile]::OpenRead((Resolve-Path (Join-Path 'dist' $file)).Path)
             try{
               if($z.Entries.Count -lt 15){throw "Missing files in $file"}
@@ -84,7 +84,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
-          foreach($test in @('bridge.test.cjs','collectors.test.cjs','deepseek_dom.test.cjs','v154_regressions.test.cjs','v155_archive_integrity.test.cjs','v155_capture_recovery.test.cjs','v1510_stall_recovery.test.cjs','v1514_autoapply.test.cjs','v1515_autoapply.test.cjs','v1514_deepseek_web.test.cjs','v1513_gemini_web.test.cjs','v1514_grok_web.test.cjs','v1514_search.test.cjs','v1516_plaintext.test.cjs','v1516_ranking.test.cjs','v1516_spacing.test.cjs','v1517_sync.test.cjs','v1518_version.test.cjs','v1513_grok_auth.test.cjs','v1513_chrome_lifecycle.test.cjs','v1513_chatgpt_resume.test.cjs','v1513_claude_503.test.cjs')){
+          foreach($test in @('bridge.test.cjs','collectors.test.cjs','deepseek_dom.test.cjs','v154_regressions.test.cjs','v155_archive_integrity.test.cjs','v155_capture_recovery.test.cjs','v1510_stall_recovery.test.cjs','v1514_autoapply.test.cjs','v1515_autoapply.test.cjs','v1514_deepseek_web.test.cjs','v1513_gemini_web.test.cjs','v1514_grok_web.test.cjs','v1514_search.test.cjs','v1516_plaintext.test.cjs','v1516_ranking.test.cjs','v1516_spacing.test.cjs','v1517_sync.test.cjs','v1518_version.test.cjs','v1519_version.test.cjs','v1513_grok_auth.test.cjs','v1513_chrome_lifecycle.test.cjs','v1513_chatgpt_resume.test.cjs','v1513_claude_503.test.cjs')){
             node (Join-Path 'source/tests' $test)
             if($LASTEXITCODE -ne 0){throw "Regression failed: $test"}
           }
@@ -93,17 +93,17 @@ jobs:
             if($LASTEXITCODE -ne 0){throw "JavaScript syntax failed: $($_.Name)"}
           }
           $m=Get-Content 'source/app/manifest.json' -Raw -Encoding UTF8 | ConvertFrom-Json
-          if($m.manifest_version -ne 3 -or $m.version -ne '1.5.18'){throw 'Manifest mismatch'}
+          if($m.manifest_version -ne 3 -or $m.version -ne '1.5.19'){throw 'Manifest mismatch'}
           $s=Get-Content 'source/app/content.js' -Raw -Encoding UTF8
           if($s.Contains("throw Error('심안 저장용 의존성 로딩 실패')")){throw 'Old Chrome loading crash remains'}
           if(!$s.Contains('VISIT_SKIP') -or !$s.Contains('VISIT_ERROR') -or !$s.Contains('captureBusy')){throw 'Visited capture diagnostics missing'}
-          Write-Host 'PASS: twenty-two regression suites, Chrome content initialization and manifest'
+          Write-Host 'PASS: twenty-three regression suites, Chrome content initialization and manifest'
       - name: Compile native Windows SimanSetup.exe
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
           $payload=Join-Path (Resolve-Path source/installer).Path 'extension_payload.zip'
-          Copy-Item 'dist/Siman_v1.5.18_WEBSTORE.zip' $payload
+          Copy-Item 'dist/Siman_v1.5.19_WEBSTORE.zip' $payload
           $icon=Join-Path (Resolve-Path source/installer).Path 'SimanSetup.ico'
           $data=(Get-Content 'siman/installer-v151r2/SimanSetup.ico.base64' -Raw).Trim()
           [IO.File]::WriteAllBytes($icon,[Convert]::FromBase64String($data))
@@ -158,13 +158,13 @@ jobs:
           $managed=Join-Path $target '.siman-managed-files.txt'
           if(!(Test-Path $managed)){throw 'Installer managed-file inventory missing'}
           $manifest=Get-Content $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
-          if($manifest.version -ne '1.5.18'){throw 'Wrong initial manifest version'}
+          if($manifest.version -ne '1.5.19'){throw 'Wrong initial manifest version'}
           $count=@(Get-ChildItem $target -Recurse -File).Count
           if($count -lt 15){throw 'Extension files missing'}
           $directoryCreatedAt=(Get-Item $target).CreationTimeUtc
           # Mimic the previous version without moving the folder; this is the user upgrade case.
           $previous=Get-Content $manifestPath -Raw -Encoding UTF8
-          $previous=$previous.Replace('"version": "1.5.18"','"version": "1.5.6"')
+          $previous=$previous.Replace('"version": "1.5.19"','"version": "1.5.6"')
           if($previous -notmatch '"version":\s*"1.5.6"'){throw 'Could not prepare prior-version fixture'}
           Set-Content $manifestPath -Value $previous -Encoding UTF8
           # Managed obsolete extension file must be deleted; non-managed custom file preserved.
@@ -174,7 +174,7 @@ jobs:
           'untouched local data' | Set-Content (Join-Path $root 'siman-archive-sentinel.json')
           $r=Start-Process -FilePath $exe -ArgumentList '--update' -Wait -PassThru
           if($r.ExitCode -ne 0){throw "Version upgrade failed: $($r.ExitCode)"}
-          if((Get-Content $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json).version -ne '1.5.18'){throw 'Update version mismatch'}
+          if((Get-Content $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json).version -ne '1.5.19'){throw 'Update version mismatch'}
           if(Test-Path (Join-Path $target 'obsolete-test.txt')){throw 'Old managed code survived in-place update'}
           if((Get-Content (Join-Path $target 'user-notes.txt') -Raw).Trim() -ne 'preserve user data'){throw 'Unmanaged user file was deleted or overwritten'}
           if((Get-Content (Join-Path $root 'siman-archive-sentinel.json') -Raw).Trim() -ne 'untouched local data'){throw 'External archive sentinel modified'}
@@ -204,7 +204,7 @@ jobs:
         with:
           chrome-version: stable
 
-      - name: End-to-end previous Siman -> v1.5.18 in running Chrome without user clicks
+      - name: End-to-end previous Siman -> v1.5.19 in running Chrome without user clicks
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -303,13 +303,13 @@ jobs:
             if(!(Select-String -LiteralPath $log -Pattern 'BROWSER RELOADED:' -Quiet)){
               throw 'No real Chrome background ACK after extension reload'
             }
-            if((Get-Content (Join-Path $app 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json).version -ne '1.5.18'){
-              throw 'Installed manifest is not v1.5.18 after actual Chrome upgrade'
+            if((Get-Content (Join-Path $app 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json).version -ne '1.5.19'){
+              throw 'Installed manifest is not v1.5.19 after actual Chrome upgrade'
             }
             $after=Get-Content $preferences -Raw -Encoding UTF8 | ConvertFrom-Json
             $same=$after.extensions.settings.PSObject.Properties | Where-Object { $_.Name -eq $matches[0].Name }
             if(!$same){throw 'Original extension ID disappeared after update'}
-            Write-Host 'PASS: real Chrome for Testing runs installed v1.5.13; v1.5.18 installer auto-updates code and obtains background completion ACK with original extension ID'
+            Write-Host 'PASS: real Chrome for Testing runs installed v1.5.13; v1.5.19 installer auto-updates code and obtains background completion ACK with original extension ID'
           }finally{
             # Test runner profile only: never terminate a real user's browser.
             if($browser -and !$browser.HasExited){Stop-Process -Id $browser.Id -Force -ErrorAction SilentlyContinue}
@@ -320,17 +320,17 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           Copy-Item 'source/README_INSTALL_BETA.txt' dist/
-          Copy-Item 'source/RELEASE_NOTES_v1.5.18.md' dist/
-          Compress-Archive -Path 'dist/SimanSetup.exe','dist/README_INSTALL_BETA.txt','dist/RELEASE_NOTES_v1.5.18.md' -DestinationPath 'dist/Siman-Handoff-Windows.zip' -Force
+          Copy-Item 'source/RELEASE_NOTES_v1.5.19.md' dist/
+          Compress-Archive -Path 'dist/SimanSetup.exe','dist/README_INSTALL_BETA.txt','dist/RELEASE_NOTES_v1.5.19.md' -DestinationPath 'dist/Siman-Handoff-Windows.zip' -Force
           Get-ChildItem dist -File | Where-Object {$_.Name -match '\.(zip|exe)$'} | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)" } | Set-Content 'dist/HANDOFF-CANDIDATE-SHA256.txt' -Encoding ascii
       - name: Upload verification artifacts (NOT a public release)
         uses: actions/upload-artifact@v4
         with:
-          name: Siman-Handoff-v1.5.18-Windows-CI
+          name: Siman-Handoff-v1.5.19-Windows-CI
           path: |
             dist/SimanSetup.exe
             dist/Siman-Handoff-Windows.zip
-            dist/Siman_v1.5.18_SOURCE.zip
-            dist/Siman_v1.5.18_WEBSTORE.zip
+            dist/Siman_v1.5.19_SOURCE.zip
+            dist/Siman_v1.5.19_WEBSTORE.zip
             dist/HANDOFF-CANDIDATE-SHA256.txt
           if-no-files-found: error
