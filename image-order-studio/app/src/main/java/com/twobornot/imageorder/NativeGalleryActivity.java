@@ -41,6 +41,10 @@ public final class NativeGalleryActivity extends Activity {
     private boolean fallbackOrderedSelectionRequested=false;
     // Prevent a second permission request/picker when Android recreates us mid-fallback.
     private boolean fallbackPickerPending=false;
+    private boolean permissionRequested=false, permissionRequestPending=false, resumedOnce=false;
+    private boolean importedMode=false, galleryLoading=false, deliveryPending=false;
+    private int loadGeneration=0;
+    private TextView permissionAction;
     private GridView grid;
     private BaseAdapter adapter;
     private TextView heading, confirm, photosTab, albumsTabView, hint;
@@ -77,6 +81,8 @@ public final class NativeGalleryActivity extends Activity {
         maxSelection=Math.max(1,Math.min(200,preferredLimit));
         acceptedMime=incoming.getStringExtra(EXTRA_ACCEPTED_MIME);
         if(acceptedMime==null && externalGet)acceptedMime=incoming.getType();
+        if(acceptedMime==null && externalPick && incoming.getType()!=null
+                && incoming.getType().startsWith("image/"))acceptedMime=incoming.getType();
         if(acceptedMime==null)acceptedMime="image/*";
         acceptedMimeTypes=incoming.getStringArrayExtra(EXTRA_MIME_TYPES);
         if(acceptedMimeTypes==null && externalGet)acceptedMimeTypes=incoming.getStringArrayExtra(Intent.EXTRA_MIME_TYPES);
@@ -86,11 +92,23 @@ public final class NativeGalleryActivity extends Activity {
         // In imported-photo fallback mode do not reopen the platform picker on rotation.
         // In normal mode reload MediaStore without losing the restored LinkedHashMap order.
         boolean restoredImported=restorePickerState(b);
-        if(!restoredImported && !fallbackPickerPending){
-            if(hasPermission())reload();else askPermission();
-        } else if(fallbackPickerPending){
-            hint.setText(t("시스템 사진 선택을 기다리는 중…","Waiting for system photo selection…"));
+        importedMode=restoredImported;
+        if(!restoredImported && !fallbackPickerPending && !permissionRequestPending){
+            if(hasPermission())reload();
+            else if(!permissionRequested)askPermission();
+            else showPermissionRequired();
+        } else if(fallbackPickerPending || permissionRequestPending){
+            hint.setText(t("사진 접근을 기다리는 중…","Waiting for photo access…"));
+            updateAccessAction();
         }
+    }
+    @Override protected void onResume(){
+        super.onResume();
+        if(!resumedOnce){resumedOnce=true;return;}
+        if(importedMode||fallbackPickerPending||permissionRequestPending||deliveryPending)return;
+        // Android 14+ partial grants may change without changing the permission bit.
+        // Re-query on every return instead of reusing an old MediaStore snapshot.
+        if(hasPermission())reload();else showPermissionRequired();
     }
 
     // Keep original URI order across rotation, multi-window resize and Activity recreation.
@@ -102,6 +120,8 @@ public final class NativeGalleryActivity extends Activity {
     private static final String STATE_FALLBACK_ORDERED="imageorder.state.fallbackOrdered";
     private static final String STATE_FALLBACK_PENDING="imageorder.state.fallbackPending";
     private static final String STATE_IMPORTED="imageorder.state.imported";
+    private static final String STATE_PERMISSION_REQUESTED="imageorder.state.permissionRequested";
+    private static final String STATE_PERMISSION_PENDING="imageorder.state.permissionPending";
 
     @Override protected void onSaveInstanceState(Bundle state){
         ArrayList<String> keys=new ArrayList<>(ordered.keySet());
@@ -113,6 +133,8 @@ public final class NativeGalleryActivity extends Activity {
         state.putString(STATE_ALBUM,activeAlbum);
         state.putBoolean(STATE_FALLBACK_ORDERED,fallbackOrderedSelectionRequested);
         state.putBoolean(STATE_FALLBACK_PENDING,fallbackPickerPending);
+        state.putBoolean(STATE_PERMISSION_REQUESTED,permissionRequested);
+        state.putBoolean(STATE_PERMISSION_PENDING,permissionRequestPending);
         ArrayList<String> imports=new ArrayList<>();
         for(Photo photo:photos){
             if(!photo.key.startsWith("fallback:"))continue;
@@ -146,6 +168,8 @@ public final class NativeGalleryActivity extends Activity {
         activeAlbum=state.getString(STATE_ALBUM);
         fallbackOrderedSelectionRequested=state.getBoolean(STATE_FALLBACK_ORDERED,false);
         fallbackPickerPending=state.getBoolean(STATE_FALLBACK_PENDING,false);
+        permissionRequested=state.getBoolean(STATE_PERMISSION_REQUESTED,false);
+        permissionRequestPending=state.getBoolean(STATE_PERMISSION_PENDING,false);
         ArrayList<String> imports=state.getStringArrayList(STATE_IMPORTED);
         if(imports==null || imports.isEmpty() || imports.size()%5!=0){
             updateSelection();
@@ -199,6 +223,12 @@ public final class NativeGalleryActivity extends Activity {
         });
         hint=text(t("사진을 누른 순서대로 1, 2, 3… 번호가 매겨집니다", "Tap photos in order: 1, 2, 3…"),12,0xffbfc6cf,false);
         hint.setPadding(dp(19),0,dp(10),dp(9));root.addView(hint);
+        permissionAction=text("",14,BLUE,true);
+        permissionAction.setPadding(dp(19),dp(8),dp(19),dp(12));
+        permissionAction.setContentDescription("imageorder.photo-access");
+        permissionAction.setVisibility(View.GONE);
+        permissionAction.setOnClickListener(v->managePhotoAccess());
+        root.addView(permissionAction);
         grid=new GridView(this);grid.setNumColumns(3);grid.setVerticalSpacing(dp(7));grid.setHorizontalSpacing(dp(7));
         grid.setPadding(dp(7),dp(7),dp(7),dp(7));grid.setClipToPadding(false);
         root.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
@@ -209,6 +239,7 @@ public final class NativeGalleryActivity extends Activity {
             @Override public View getView(int p,View reuse,android.view.ViewGroup parent){return tile(p);}
         };grid.setAdapter(adapter);
         grid.setOnItemClickListener((p,v,index,id)->{
+            if(galleryLoading||deliveryPending||(!importedMode&&!hasPermission()))return;
             if(albumsTab){
                 activeAlbum=new ArrayList<>(albums.keySet()).get(index);albumsTab=false;renderList();
             }else{
@@ -280,7 +311,9 @@ public final class NativeGalleryActivity extends Activity {
     }
     private int rankOf(String key){int rank=0;for(String k:ordered.keySet()){rank++;if(k.equals(key))return rank;}return 0;}
     private void requestThumbnail(Photo photo){
-        if(!pending.add(photo.key))return;
+        final int generation=loadGeneration;
+        final String pendingKey=generation+":"+photo.key;
+        if(!pending.add(pendingKey))return;
         thumbs.execute(()->{
             Bitmap b=null;
             try{
@@ -294,9 +327,13 @@ public final class NativeGalleryActivity extends Activity {
             }catch(Exception ignored){}
             Bitmap result=b;
             ui.post(()->{
-                pending.remove(photo.key);
+                pending.remove(pendingKey);
+                if(generation!=loadGeneration||isFinishing()||isDestroyed()){
+                    if(result!=null)result.recycle();
+                    return;
+                }
                 if(result!=null)cache.put(photo.key,result);
-                if(!isFinishing()&&adapter!=null)adapter.notifyDataSetChanged();
+                if(adapter!=null)adapter.notifyDataSetChanged();
             });
         });
     }
@@ -314,13 +351,40 @@ public final class NativeGalleryActivity extends Activity {
         heading.setText(albumsTab?t("앨범","Albums"):(activeAlbum==null?t("사진","Photos"):activeAlbum));
         updateSelection();adapter.notifyDataSetChanged();grid.setSelection(0);
     }
-    private boolean hasPermission(){
-        if(Build.VERSION.SDK_INT>=34){return checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES)==PackageManager.PERMISSION_GRANTED
-               ||checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)==PackageManager.PERMISSION_GRANTED;}
-        if(Build.VERSION.SDK_INT>=33)return checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES)==PackageManager.PERMISSION_GRANTED;
-        return checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)==PackageManager.PERMISSION_GRANTED;
+    private PickerDecision.PhotoAccess photoAccess(){
+        return PickerDecision.photoAccess(Build.VERSION.SDK_INT,
+            Build.VERSION.SDK_INT<33&&checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)==PackageManager.PERMISSION_GRANTED,
+            Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES)==PackageManager.PERMISSION_GRANTED,
+            Build.VERSION.SDK_INT>=34&&checkSelfPermission(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)==PackageManager.PERMISSION_GRANTED);
+    }
+    private boolean hasPermission(){return photoAccess()!=PickerDecision.PhotoAccess.DENIED;}
+    private void updateAccessAction(){
+        if(permissionAction==null)return;
+        PickerDecision.PhotoAccess access=photoAccess();
+        boolean show=!importedMode&&!fallbackPickerPending&&!permissionRequestPending
+            && access!=PickerDecision.PhotoAccess.FULL;
+        permissionAction.setVisibility(show?View.VISIBLE:View.GONE);
+        permissionAction.setEnabled(!galleryLoading&&!deliveryPending&&!permissionRequestPending);
+        permissionAction.setText(access==PickerDecision.PhotoAccess.PARTIAL
+            ?t("접근할 사진 변경","Change accessible photos")
+            :t("사진 접근 권한 설정","Allow photo access"));
+    }
+    private void managePhotoAccess(){
+        if(permissionRequestPending||deliveryPending||galleryLoading)return;
+        String permission=Build.VERSION.SDK_INT>=33?Manifest.permission.READ_MEDIA_IMAGES:Manifest.permission.READ_EXTERNAL_STORAGE;
+        if(photoAccess()==PickerDecision.PhotoAccess.PARTIAL||!permissionRequested
+                ||shouldShowRequestPermissionRationale(permission)){
+            askPermission();
+        }else{
+            Intent settings=new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package",getPackageName(),null));
+            try{startActivity(settings);}catch(ActivityNotFoundException ex){askPermission();}
+        }
     }
     private void askPermission(){
+        if(permissionRequestPending)return;
+        permissionRequested=true;permissionRequestPending=true;
+        updateAccessAction();
         String[] permissions;
         if(Build.VERSION.SDK_INT>=34)permissions=new String[]{Manifest.permission.READ_MEDIA_IMAGES,Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED};
         else if(Build.VERSION.SDK_INT>=33)permissions=new String[]{Manifest.permission.READ_MEDIA_IMAGES};
@@ -329,15 +393,71 @@ public final class NativeGalleryActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int req,String[] per,int[] grants){
         super.onRequestPermissionsResult(req,per,grants);
-        if(req==PERMISSION){if(hasPermission())reload();else fallbackPicker();}
+        if(req==PERMISSION){
+            permissionRequestPending=false;
+            if(hasPermission())reload();
+            else if(supportsSystemPhotoPicker())showPermissionRequired();
+            else fallbackPicker();
+        }
+    }
+    private void clearVisibleGallery(){
+        loadGeneration++;cache.evictAll();
+        photos.clear();albums.clear();displayed.clear();
+        renderList();
+    }
+    private void setBusy(boolean loading,boolean delivering){
+        galleryLoading=loading;deliveryPending=delivering;
+        boolean ready=!loading&&!delivering&&(importedMode||hasPermission());
+        grid.setEnabled(ready);confirm.setEnabled(ready);
+        updateAccessAction();
+    }
+    private void showPermissionRequired(){
+        int removed=ordered.size();
+        ordered.clear();importedMode=false;
+        clearVisibleGallery();
+        setBusy(false,false);
+        hint.setText(t("원본 파일명과 사진을 유지하려면 사진 접근 권한이 필요합니다.",
+            "Photo access is needed to preserve original files and names.")+
+            (removed>0?t(" 이전 선택이 해제되었습니다."," Previous selection was cleared."):""));
+    }
+    private static boolean isSystemPickerAlias(Uri uri){
+        if(uri==null)return false;
+        List<String> parts=uri.getPathSegments();
+        return PickerDecision.isPickerAlias(uri.getScheme(),uri.getAuthority(),
+            parts.isEmpty()?null:parts.get(0));
+    }
+    private String readableName(Uri uri){
+        if(uri==null||!"content".equals(uri.getScheme())||isSystemPickerAlias(uri))return null;
+        try(Cursor c=getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){
+            if(c==null||!c.moveToFirst())return null;
+            String name=c.getString(0);
+            return name==null||name.trim().isEmpty()?null:name;
+        }catch(RuntimeException ex){return null;}
+    }
+    /** Check the currently granted URI, never infer or recover a hidden media ID. */
+    private boolean readableSelection(Uri uri){
+        try{
+            if(readableName(uri)==null||!ImageMimePolicy.accepts(acceptedMime,acceptedMimeTypes,
+                    getContentResolver().getType(uri)))return false;
+            try(ParcelFileDescriptor fd=getContentResolver().openFileDescriptor(uri,"r")){
+                return fd!=null;
+            }
+        }catch(Exception unavailable){return false;}
     }
     private void reload(){
+        if(!hasPermission()){showPermissionRequired();return;}
+        importedMode=false;
+        clearVisibleGallery();
+        final int generation=loadGeneration;
+        final LinkedHashMap<String,Uri> previous=new LinkedHashMap<>(ordered);
+        setBusy(true,false);
         hint.setText(t("갤러리 불러오는 중…","Loading gallery…"));
         images.execute(()->{
             ArrayList<Photo> list=new ArrayList<>();
             Uri uri=Build.VERSION.SDK_INT>=29?MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL):MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
             String[] cols={MediaStore.Images.Media._ID,MediaStore.Images.Media.DISPLAY_NAME,
                 MediaStore.Images.Media.BUCKET_DISPLAY_NAME,MediaStore.Images.Media.MIME_TYPE};
+            boolean querySucceeded=false;
             try(Cursor c=getContentResolver().query(uri,cols,null,null,
                 MediaStore.Images.Media.DATE_ADDED+" DESC, "+MediaStore.Images.Media._ID+" DESC")){
                 if(c!=null){
@@ -353,13 +473,29 @@ public final class NativeGalleryActivity extends Activity {
                         list.add(new Photo(String.valueOf(id),folder,name,mime,
                             ContentUris.withAppendedId(uri,id)));
                     }
+                    querySucceeded=true;
                 }
-            }catch(Exception e){android.util.Log.w("ImageOrderStudio","MediaStore read error",e);}
+            }catch(Exception e){android.util.Log.w("ImageOrderStudio","MediaStore query failed");}
+            Set<String> unavailable=new HashSet<>();
+            for(Map.Entry<String,Uri> entry:previous.entrySet())
+                if(!readableSelection(entry.getValue()))unavailable.add(entry.getKey());
+            final boolean success=querySucceeded;
             ui.post(()->{
+                if(generation!=loadGeneration||isFinishing()||isDestroyed())return;
+                if(!hasPermission()){showPermissionRequired();return;}
+                for(String key:unavailable)ordered.remove(key);
                 photos.clear();photos.addAll(list);albums.clear();
                 for(Photo p:photos)albums.computeIfAbsent(p.album,k->new ArrayList<>()).add(p);
-                hint.setText(photos.isEmpty()?t("사진이 없습니다. 갤러리 접근 권한을 확인하세요.","No photos. Check gallery permission."):
-                    t("선택한 순서대로 번호가 매겨집니다", "Your taps determine the image order"));
+                if(activeAlbum!=null&&!albums.containsKey(activeAlbum)){activeAlbum=null;albumsTab=false;}
+                setBusy(false,false);
+                String status=!success?t("갤러리를 불러오지 못했습니다. 다시 열어주세요.","Could not load gallery. Please reopen it."):
+                    photos.isEmpty()?t("접근 가능한 사진이 없습니다.","No accessible photos."):
+                    photoAccess()==PickerDecision.PhotoAccess.PARTIAL
+                        ?t("허용한 사진만 표시됩니다. 누른 순서대로 첨부합니다.","Only allowed photos are shown. Tap in order.")
+                        :t("선택한 순서대로 번호가 매겨집니다","Your taps determine the image order");
+                if(!unavailable.isEmpty())status=t("접근할 수 없게 된 사진 ","Unavailable photos removed: ")+
+                    unavailable.size()+t("장 제외. 남은 선택을 확인하세요.","; review remaining selection.");
+                hint.setText(status);
                 renderList();
             });
         });
@@ -399,28 +535,17 @@ public final class NativeGalleryActivity extends Activity {
         });
         return chooser;
     }
-    /** Denied gallery permission still permits intentional system-photo selection. */
+    /** Older non-Photo-Picker devices retain the legacy chooser. Modern denied
+     * access stays in the native gallery; known picker aliases cannot preserve names. */
     private void fallbackPicker(){
         fallbackOrderedSelectionRequested=false;
-        if(supportsSystemPhotoPicker()){
-            try{
-                Intent i=newSystemPickerIntent(maxSelection);
-                fallbackOrderedSelectionRequested=i.getBooleanExtra(MediaStore.EXTRA_PICK_IMAGES_IN_ORDER,false);
-                fallbackPickerPending=true;
-                startActivityForResult(i,FALLBACK);
-                return;
-            }catch(Exception | LinkageError unavailable){
-                fallbackOrderedSelectionRequested=false;
-                fallbackPickerPending=false;
-                android.util.Log.w("ImageOrderFlow","System picker unavailable, opening legacy chooser",unavailable);
-            }
-        }
+        if(supportsSystemPhotoPicker()){showPermissionRequired();return;}
         try{
             fallbackPickerPending=true;
             startActivityForResult(newLegacyPickerIntent(this,maxSelection,t("사진 선택","Select photos")),FALLBACK);
         }catch(Exception ex){
             fallbackPickerPending=false;
-            Toast.makeText(this,t("사진 접근 권한이 필요합니다.","Photo access is required."),Toast.LENGTH_LONG).show();finish();
+            showPermissionRequired();
         }
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
@@ -435,17 +560,36 @@ public final class NativeGalleryActivity extends Activity {
         // Android's ordered Photo Picker guarantees ClipData in the user's tap order.
         // If only one image was returned, there is no ordering ambiguity either.
         // Otherwise (legacy picker), keep requiring explicit taps as before.
-        ordered.clear();photos.clear();albums.clear();
-        for(int i=0;i<uris.size();i++){
+        ordered.clear();clearVisibleGallery();
+        // Reject a whole incompatible batch rather than silently dropping items or
+        // fabricating original names for Android's restricted picker aliases.
+        ArrayList<Photo> imported=new ArrayList<>();
+        boolean valid=!uris.isEmpty()&&uris.size()<=maxSelection;
+        Set<Uri> unique=new HashSet<>();
+        for(int i=0;valid&&i<uris.size();i++){
             Uri uri=uris.get(i);
-            String mime=getContentResolver().getType(uri);
-            if(!ImageMimePolicy.accepts(acceptedMime,acceptedMimeTypes,mime))continue;
-            Photo p=new Photo("fallback:"+i,t("선택한 사진","Imported Photos"),"Photo "+(i+1),mime,uri);
-            photos.add(p);albums.computeIfAbsent(p.album,k->new ArrayList<>()).add(p);
+            String name=readableName(uri);
+            String mime=null;
+            try{if(name!=null)mime=getContentResolver().getType(uri);}catch(RuntimeException ignored){}
+            if(name==null||!unique.add(uri)||!ImageMimePolicy.accepts(acceptedMime,acceptedMimeTypes,mime)){
+                valid=false;break;
+            }
+            imported.add(new Photo("fallback:"+i,t("선택한 사진","Imported Photos"),name,mime,uri));
         }
+        if(!valid){
+            importedMode=false;
+            android.util.Log.w("ImageOrderFlow","Fallback batch refused: original-name/read/MIME contract not met");
+            Toast.makeText(this,t("원본 이름을 확인할 수 없는 사진 또는 지원하지 않는 선택입니다. 사진 접근 권한을 확인하세요.",
+                "Original names or selection could not be verified. Check photo access."),Toast.LENGTH_LONG).show();
+            if(hasPermission())reload();else showPermissionRequired();
+            return;
+        }
+        importedMode=true;photos.addAll(imported);
+        for(Photo p:photos)albums.computeIfAbsent(p.album,k->new ArrayList<>()).add(p);
+        setBusy(false,false);
         if(!photos.isEmpty() && (fallbackOrderedSelectionRequested || photos.size()==1)){
             for(Photo photo:photos)ordered.put(photo.key,photo.uri);
-            android.util.Log.i("ImageOrderFlow","System picker originals return directly: "
+            android.util.Log.i("ImageOrderFlow","Readable fallback originals return directly: "
                 +photos.size()+" ordered="+fallbackOrderedSelectionRequested);
             finishSelection();
             return;
@@ -454,12 +598,38 @@ public final class NativeGalleryActivity extends Activity {
         hint.setText(t("사진을 원하는 순서대로 다시 눌러주세요", "Tap imported photos in the intended order"));
     }
     private void finishSelection(){
+        if(galleryLoading||deliveryPending)return;
         android.util.Log.i("ImageOrderFlow","NativeGallery Done: ordered="+ordered.size()+" launcher="+launchedFromHome);
         if(ordered.isEmpty()){
             Toast.makeText(this,t("사진을 순서대로 선택하세요","Select photos in order"),Toast.LENGTH_SHORT).show();return;
         }
+        final LinkedHashMap<String,Uri> selection=new LinkedHashMap<>(ordered);
+        setBusy(false,true);
+        images.execute(()->{
+            ArrayList<String> unavailable=new ArrayList<>();
+            for(Map.Entry<String,Uri> entry:selection.entrySet())
+                if(!readableSelection(entry.getValue()))unavailable.add(entry.getKey());
+            ui.post(()->{
+                if(isFinishing()||isDestroyed())return;
+                setBusy(false,false);
+                if(!unavailable.isEmpty()){
+                    // No partial attachment. Require confirmation again after review.
+                    for(String key:unavailable)ordered.remove(key);
+                    photos.removeIf(photo->unavailable.contains(photo.key));
+                    albums.clear();
+                    for(Photo p:photos)albums.computeIfAbsent(p.album,k->new ArrayList<>()).add(p);
+                    cache.evictAll();
+                    renderList();
+                    hint.setText(t("접근할 수 없는 사진 ","Unavailable photos removed: ")+unavailable.size()
+                        +t("장 제외. 남은 사진을 확인 후 다시 첨부하세요.","; review and confirm again."));
+                    return;
+                }
+                deliverSelection(new ArrayList<>(selection.values()));
+            });
+        });
+    }
+    private void deliverSelection(ArrayList<Uri> uris){
         try {
-            ArrayList<Uri> uris=new ArrayList<>(ordered.values());
             if(launchedFromHome) {
                 Intent share=MediaIntentResult.forShare(getContentResolver(),uris);
                 startActivity(Intent.createChooser(share,t("원본 이미지 첨부","Attach original images")));
@@ -471,13 +641,13 @@ public final class NativeGalleryActivity extends Activity {
             }
             finish();
         }catch(Exception ex){
-            android.util.Log.e("ImageOrderFlow","NativeGallery failed to return ordered originals",ex);
-            Toast.makeText(this,t("원본 전달 실패: ","Cannot share original: ")+ex.toString(),Toast.LENGTH_LONG).show();
+            android.util.Log.e("ImageOrderFlow","NativeGallery failed to return ordered originals");
+            Toast.makeText(this,t("원본 전달 실패. 다시 선택하세요.","Cannot deliver originals. Please reselect."),Toast.LENGTH_LONG).show();
         }
     }
     @Override public void onBackPressed(){
         if(!albumsTab && activeAlbum!=null){activeAlbum=null;albumsTab=true;renderList();return;}
         super.onBackPressed();
     }
-    @Override protected void onDestroy(){super.onDestroy();thumbs.shutdownNow();images.shutdownNow();}
+    @Override protected void onDestroy(){loadGeneration++;super.onDestroy();thumbs.shutdownNow();images.shutdownNow();}
 }

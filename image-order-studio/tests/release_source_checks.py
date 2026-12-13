@@ -67,7 +67,13 @@ assert 'fallbackPickerPending' in native and 'STATE_FALLBACK_PENDING' in native
 assert 'fallbackPickerPendingStateSurvivesActivityRecreation' in (p/'app/src/androidTest/java/com/twobornot/imageorder/OrderedAttachmentInstrumentedTest.java').read_text()
 assert 'orderedSystemPhotoPickerFallbackDeliversUnchangedMixedOriginals' in (p/'app/src/androidTest/java/com/twobornot/imageorder/OrderedAttachmentInstrumentedTest.java').read_text()
 assert 'supportsOrderedSystemPicker()' in native
-assert 'System picker originals return directly' in native
+assert 'Readable fallback originals return directly' in native
+assert 'else if(supportsSystemPhotoPicker())showPermissionRequired();' in native
+assert 'isSystemPickerAlias(uri)' in native and 'Fallback batch refused' in native
+assert 'Change accessible photos' in native and 'ACTION_APPLICATION_DETAILS_SETTINGS' in native
+assert 'onResume()' in native and 'generation!=loadGeneration' in native
+assert 'readableSelection(entry.getValue())' in native
+assert 'deliverSelection(new ArrayList<>(selection.values()))' in native
 assert 'MediaIntentResult.forShare(getContentResolver(),uris)' in native
 assert 'MediaIntentResult.forSelection(getContentResolver(),uris)' in native
 assert 'EXTRA_ORDER_VERIFIED,true' in native

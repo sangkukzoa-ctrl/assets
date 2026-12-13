@@ -599,6 +599,107 @@ public class OrderedAttachmentInstrumentedTest {
         }
     }
 
+    /** Restricted platform aliases must not become apparently verified originals. */
+    @Test public void restrictedPickerAliasIsNotReturnedAsOriginal() throws Exception {
+        Instrumentation inst=InstrumentationRegistry.getInstrumentation();
+        Context ctx=inst.getTargetContext();
+        PickerHostActivity.receivedCode=Activity.RESULT_CANCELED;
+        PickerHostActivity.receivedIntent=null;
+        PickerHostActivity.completed=new CountDownLatch(1);
+        Instrumentation.ActivityMonitor monitor=inst.addMonitor(NativeGalleryActivity.class.getName(),null,false);
+        Intent host=new Intent(ctx,PickerHostActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra("testNativeGallery",true).putExtra("testRequestedMime","image/*");
+        inst.startActivitySync(host);
+        Activity gallery=inst.waitForMonitorWithTimeout(monitor,20000);
+        assertNotNull(gallery);
+        try{
+            Intent restricted=new Intent().setData(Uri.parse("content://media/picker/0/example/media/42"));
+            inst.runOnMainSync(()->((NativeGalleryActivity)gallery).onActivityResult(28,Activity.RESULT_OK,restricted));
+            assertFalse("Alias must not complete external caller",PickerHostActivity.completed.await(2,TimeUnit.SECONDS));
+            inst.runOnMainSync(()->{
+                try{
+                    assertTrue(((java.util.Map<?,?>)getField(gallery,"ordered")).isEmpty());
+                    assertFalse(gallery.isFinishing());
+                }catch(Exception ex){throw new RuntimeException(ex);}
+            });
+        }finally{inst.runOnMainSync(gallery::finish);}
+    }
+
+    /** A selected file can disappear while the picker is open. Do not return a
+     * partial batch or silently shift the remaining attachment positions. */
+    @Test public void missingSelectedOriginalRequiresReviewBeforeReturn() throws Exception {
+        Instrumentation inst=InstrumentationRegistry.getInstrumentation();
+        Context ctx=inst.getTargetContext();
+        ContentResolver cr=ctx.getContentResolver();
+        ArrayList<Uri> media=new ArrayList<>();
+        Activity gallery=null;
+        try{
+            for(int i=0;i<2;i++){
+                Bitmap b=Bitmap.createBitmap(10,10,Bitmap.Config.ARGB_8888);
+                b.eraseColor(0xff225577+i*0x110000);
+                ByteArrayOutputStream out=new ByteArrayOutputStream();
+                assertTrue(b.compress(Bitmap.CompressFormat.PNG,100,out));b.recycle();
+                media.add(TestMediaFixture.insert(ctx,"review_"+System.nanoTime()+"_"+i+".png","image/png",
+                    Environment.DIRECTORY_PICTURES+"/ImageOrderCI",out.toByteArray()));
+            }
+            PickerHostActivity.receivedIntent=null;
+            PickerHostActivity.receivedCode=Activity.RESULT_CANCELED;
+            PickerHostActivity.completed=new CountDownLatch(1);
+            Instrumentation.ActivityMonitor monitor=inst.addMonitor(NativeGalleryActivity.class.getName(),null,false);
+            inst.startActivitySync(new Intent(ctx,PickerHostActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra("testNativeGallery",true).putExtra("testRequestedMime","image/png"));
+            gallery=inst.waitForMonitorWithTimeout(monitor,20000);
+            assertNotNull(gallery);final Activity target=gallery;
+            AtomicReference<Boolean> ready=new AtomicReference<>(false);
+            for(int n=0;n<100&&!ready.get();n++){
+                inst.runOnMainSync(()->{
+                    try{ready.set(!((Boolean)getField(target,"galleryLoading"))
+                        && !((ArrayList<?>)getField(target,"photos")).isEmpty());}
+                    catch(Exception ex){throw new RuntimeException(ex);}
+                });
+                if(!ready.get())Thread.sleep(100);
+            }
+            assertTrue("Gallery loaded",ready.get());
+            inst.runOnMainSync(()->{
+                try{
+                    @SuppressWarnings("unchecked") java.util.LinkedHashMap<String,Uri> order=
+                        (java.util.LinkedHashMap<String,Uri>)getField(target,"ordered");
+                    order.put(String.valueOf(ContentUris.parseId(media.get(0))),media.get(0));
+                    order.put(String.valueOf(ContentUris.parseId(media.get(1))),media.get(1));
+                }catch(Exception ex){throw new RuntimeException(ex);}
+            });
+            assertEquals(1,cr.delete(media.get(0),null,null));
+            inst.runOnMainSync(()->{
+                try{((TextView)getField(target,"confirm")).performClick();}
+                catch(Exception ex){throw new RuntimeException(ex);}
+            });
+            assertFalse("No partial result",PickerHostActivity.completed.await(2,TimeUnit.SECONDS));
+            AtomicReference<Boolean> reviewed=new AtomicReference<>(false);
+            for(int n=0;n<100&&!reviewed.get();n++){
+                inst.runOnMainSync(()->{
+                    try{
+                        java.util.Map<?,?> order=(java.util.Map<?,?>)getField(target,"ordered");
+                        reviewed.set(order.size()==1&&order.containsValue(media.get(1))
+                            && !((Boolean)getField(target,"deliveryPending")));
+                    }catch(Exception ex){throw new RuntimeException(ex);}
+                });
+                if(!reviewed.get())Thread.sleep(100);
+            }
+            assertTrue("Remaining original must require review",reviewed.get());
+            inst.runOnMainSync(()->{
+                try{((TextView)getField(target,"confirm")).performClick();}
+                catch(Exception ex){throw new RuntimeException(ex);}
+            });
+            assertTrue(PickerHostActivity.completed.await(20,TimeUnit.SECONDS));
+            assertEquals(Activity.RESULT_OK,PickerHostActivity.receivedCode);
+            assertEquals(media.get(1),PickerHostActivity.receivedIntent.getClipData().getItemAt(0).getUri());
+            assertEquals(1,PickerHostActivity.receivedIntent.getClipData().getItemCount());
+        }finally{
+            if(gallery!=null&&!gallery.isFinishing()){final Activity end=gallery;inst.runOnMainSync(end::finish);}
+            for(Uri uri:media)cr.delete(uri,null,null);
+        }
+    }
+
     @Test public void singleResultHasReadableImageTypeAndOriginalUri() {
         Uri original=Uri.parse("content://media/external/images/media/12345");
         ArrayList<Uri> originals=new ArrayList<>(Arrays.asList(original));
